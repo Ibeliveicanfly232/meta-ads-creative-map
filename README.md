@@ -56,7 +56,7 @@ The dashboard interface is in English. Console output of the pipeline scripts an
 
 ## What the data can and cannot tell
 
-- Reach is published by Meta only for the EU and the UK. For the US and other countries only the fact that an ad was shown there is known.
+- Reach is published by Meta only for the EU and the UK. The dashboard counts it for all of them or by country group (Tier-1 Europe, Tier-2 Europe, rest of Europe); single countries are not selectable on purpose. For the US and other countries only the fact that an ad was shown there is known.
 - The Ad Library API returns only ads that were shown in the EU or the UK at least once.
 - There is no spend, installs or performance data. "Works better" here is a proxy: number of ads, days in rotation, EU reach.
 - A video's first-shown date is the earliest ad start date with that file, not the day the creative was made.

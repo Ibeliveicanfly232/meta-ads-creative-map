@@ -508,10 +508,7 @@ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>go(b.dataset.t));
 const HASRC=V.some(v=>v.rc);
 {const cs=Object.entries(V.reduce((a,v)=>{for(const[c,r]of Object.entries(v.rc||{}))a[c]=(a[c]||0)+r;return a},{})).sort((a,b)=>b[1]-a[1]);
  const nm=cc=>((C&&C.rows.find(r=>r.cc===cc))||{name:cc}).name;
- const og=(lab,items)=>el("optgroup",{label:lab},...items.map(([v,t])=>el("option",{value:v,text:t})));
- $("f-geo").append(el("option",{value:"",text:"all EU and UK"}),og("Country groups",[["t1","Tier-1 Europe: "+[...T1].join(" ")],["t2","Tier-2 Europe: "+[...T2].join(" ")],["rest","Rest of Europe: all other EU countries"]]),
-  og("Tier-1 Europe",cs.filter(([c])=>tier(c)==="t1").map(([c])=>[c,nm(c)])),og("Tier-2 Europe",cs.filter(([c])=>tier(c)==="t2").map(([c])=>[c,nm(c)])),
-  og("Rest of Europe",cs.filter(([c])=>tier(c)==="rest").map(([c])=>[c,nm(c)])));
+ $("f-geo").append(...[["","all EU and UK"],["t1","Tier-1 Europe: "+[...T1].join(" ")],["t2","Tier-2 Europe: "+[...T2].join(" ")],["rest","Rest of Europe: all other EU countries"]].map(([v,t])=>el("option",{value:v,text:t})));
  // data-update strip: what changed since the previous collection
  const U=D.upd;if(U){const nv=V.filter(v=>v.s>dn(U.prev)).length,it=(a,b)=>el("span",{},a,el("b",{text:b}));
   $("upd").append(it("Data updated ",dd(dn(U.last))),it("previous collection ",U.prev?dd(dn(U.prev)):"—"),it("new ads in the database ","+"+fmt(U.added)),
