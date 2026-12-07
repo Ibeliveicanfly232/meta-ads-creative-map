@@ -1,0 +1,599 @@
+"""Интерактивный отчёт по хукам и телам: какие хуки клеят сейчас, какие перестали, что нового запускают.
+
+Хук ролика — кадры до начала его тела (граница из bodies.py, относительно центра тела). Ролики с одним хуком
+находятся по первым секундам хука: почти одинаковые кадры (SSCD ≥ HOOK_THR) с почти нулевым сдвигом —
+хук всегда стоит в начале. Группы хуков собираются звездой, как тела (bodies.star_clusters).
+
+Ролик, который не делит тело ни с кем, — одиночка: его начало (первые OPEN_S с) считается хуком,
+потому что отделить хук от тела не по чему.
+
+Новый ролик (по дате первого показа его объявлений) относится к одному из случаев:
+- новое тело — раньше такого тела не было (включая одиночек);
+- новый хук на старом теле;
+- перенос хука — хук уже стоял на другом теле (тело новое или старое);
+- перезапуск/локализация — эта пара «хук + тело» уже была (локализация — если язык видео для неё новый).
+
+    python hooks_report.py --manifest data/reports/wos_ios_all.json --emb-dir data/embeddings/wos_ios \
+        --pairs data/reports/pairs_wos_ios.json --lang data/reports/lang_wos_ios.json \
+        --out data/reports/hooks_wos_ios.html
+"""
+import argparse
+import collections
+import datetime as dt
+import json
+import os
+import statistics
+
+import duckdb
+import numpy as np
+
+import align
+import bodies
+
+HOOK_THR = 0.75      # SSCD «почти одинаковый кадр», как строгий порог тел
+HOOK_WIN = 4.0       # сравниваем первые секунды хука (не больше)
+HOOK_SHIFT = 1.0     # допустимый сдвиг: хук мог быть подрезан на полсекунды-секунду
+HOOK_SHARE = 0.6     # доля кадров окна, нашедших двойника на диагонали (в обе стороны)
+MIN_HOOK_FR = 3      # хук короче 1,5 с не сравниваем
+T1_EUROPE = set("GB DE FR IT ES NL SE NO DK FI CH AT BE IE".split())
+OPEN_S = 3.0         # у одиночек «хук» — первые 3 с
+RECENT_D = 14        # «клеят сейчас»: новый ролик с этим хуком за последние 14 дней
+
+
+def video_info(V, dbp):
+    con = duckdb.connect(dbp, read_only=True)
+    snap = con.execute("SELECT max(ad_delivery_stop_time)::date FROM ads").fetchone()[0]
+    # страны объявлений (таблица ad_country). Охвата по США Meta не отдаёт — известен только факт показа
+    cc = collections.defaultdict(set)
+    try:
+        for i, c in con.execute("SELECT id, country FROM ad_country").fetchall():
+            cc[i].add(c)
+    except duckdb.Error:  # таблицы ещё нет: сбор шёл до её появления
+        pass
+    out = []
+    for v in V:
+        sets = [cc[a] for a in v["ads"] if a in cc]
+        us_ads = sum("US" in s for s in sets)
+        geo = None if not sets else "us+eu" if us_ads and any(s & T1_EUROPE for s in sets) else "us" if us_ads else "eu"
+        rows = [con.execute("""SELECT ad_delivery_start_time::date, ad_delivery_stop_time::date,
+                coalesce(json_extract_string(languages,'$[0]'), '?'), coalesce(eu_total_reach, 0),
+                trim(json_extract_string(link_titles,'$[0]'))
+                FROM ads WHERE id = ?""", [a]).fetchone() for a in v["ads"]]
+        rows = [r for r in rows if r]
+        days = [((r[1] or snap) - r[0]).days + 1 for r in rows]
+        out.append(dict(start=min(r[0] for r in rows), last_stop=None if any(r[1] is None for r in rows)
+                        else max(r[1] for r in rows), active=sum(r[1] is None for r in rows), ads=len(rows),
+                        reach=sum(r[3] for r in rows), ad_lang=collections.Counter(r[2] for r in rows).most_common(1)[0][0],
+                        days=statistics.mean(days), title=rows[0][4] or "", geo=geo, us_ads=us_ads,
+                        iv=[[str(r[0]), str(r[1]) if r[1] else None] for r in rows]))
+    return out, snap
+
+
+def body_and_hook_bounds(n, pj):
+    """Тело каждого ролика (индекс тела или None) и начало тела в ролике относительно центра."""
+    E = {}
+    for p in pj["pairs"]:
+        E[(p["x"], p["y"])] = p["start_a"], p["start_b"]
+        E[(p["y"], p["x"])] = p["start_b"], p["start_a"]
+    body_of, hook_end = {}, {}
+    for k, b in enumerate(pj["bodies"]):
+        c = b["center"]
+        body_of[c] = k
+        for m in b["members"]:
+            body_of[m] = k
+            sa, sb = E[(m, c)]
+            hook_end[m] = sa
+            hook_end[c] = min(hook_end.get(c, 99.0), sb)
+    return body_of, hook_end
+
+
+def hook_groups(V, emb_dir, windows, start):
+    """Группы роликов с одинаковым хуком. windows: {i: длина окна хука, с}."""
+    E, md, t = align.load(emb_dir, "sscd")
+    idx = {}
+    rows, owner, tt = [], [], []
+    for i, w in windows.items():
+        sel = np.where((md == V[i]["md5"]) & (t < min(w, HOOK_WIN) + HOOK_SHIFT))[0]
+        rows += list(sel)
+        owner += [i] * len(sel)
+        tt += list(t[sel])
+    F = E[rows]
+    owner, tt = np.array(owner), np.array(tt)
+    S = F @ F.T
+    for i in windows:
+        idx[i] = np.where(owner == i)[0]
+
+    def covered(a, b):
+        ra, rb = idx[a], idx[b]
+        wa = ra[tt[ra] < min(windows[a], HOOK_WIN)]
+        if len(wa) < MIN_HOOK_FR:
+            return 0.0
+        ok = (S[np.ix_(wa, rb)] >= HOOK_THR) & (np.abs(tt[wa][:, None] - tt[rb][None, :]) <= HOOK_SHIFT)
+        return ok.any(1).mean()
+
+    ids = list(windows)
+    # быстрый отбор: хоть один почти одинаковый кадр в начале
+    hit = S >= HOOK_THR
+    edges = []
+    for x_ in range(len(ids)):
+        a = ids[x_]
+        cand = set(owner[hit[idx[a]].any(0)]) - {a}
+        for b in cand:
+            if b <= a:
+                continue
+            if covered(a, b) >= HOOK_SHARE and covered(b, a) >= HOOK_SHARE:
+                edges.append((a, b))
+    return bodies.star_clusters(len(V), edges, start), edges
+
+
+def build(V, emb_dir, pj, dbp, lang_path, win=None, countries=None):
+    n = len(V)
+    info, snap = video_info(V, dbp)
+    vl = bodies.load_lang(lang_path)
+    body_of, hook_end = body_and_hook_bounds(n, pj)
+    start = lambda i: info[i]["start"]
+
+    # окно хука: у роликов в теле — до начала тела (если хук есть), у одиночек — первые OPEN_S с
+    windows = {}
+    for i in range(n):
+        if i in body_of:
+            if hook_end.get(i, 0) > align.NO_HOOK_S:
+                windows[i] = hook_end[i]
+        else:
+            windows[i] = OPEN_S
+    hg, hedges = hook_groups(V, emb_dir, windows, start)
+    hook_of = {}
+    for k, g in enumerate(hg):
+        for i in (g["center"], *g["members"]):
+            hook_of[i] = k
+    # хуки-одиночки — свои группы
+    for i in windows:
+        if i not in hook_of:
+            hook_of[i] = len(hg)
+            hg.append(dict(center=i, members=[]))
+    nb = len(pj["bodies"])
+    for i in range(n):           # одиночки по телу — свои тела
+        if i not in body_of:
+            body_of[i] = nb
+            nb += 1
+
+    def vlang(i):
+        s = vl.get(V[i]["md5"], {})
+        return s["lang"] if s.get("lang") else info[i]["ad_lang"]
+
+    def hook_lang(i):
+        s = vl.get(V[i]["md5"], {})
+        return bodies.top(s.get("hook_speech")) or bodies.top(s.get("hook_text")) or None
+
+    # тип нового ролика по дате первого запуска (при равной дате — по порядку)
+    order = sorted(range(n), key=lambda i: (info[i]["start"], i))
+    seen_body, seen_hook, seen_pair = set(), set(), collections.defaultdict(set)
+    kind = {}
+    for i in order:
+        b, h = body_of[i], hook_of.get(i)
+        in_body = i in hook_end or b < len(pj["bodies"])
+        if h is not None and h in seen_hook and (b, h) not in seen_pair:
+            kind[i] = "перенос хука на другое тело"
+        elif b not in seen_body:
+            kind[i] = "новое тело"
+        elif h is not None and h not in seen_hook:
+            kind[i] = "новый хук на старом теле"
+        else:
+            kind[i] = "локализация" if vlang(i) not in seen_pair[(b, h)] else "перезапуск"
+        seen_body.add(b)
+        if h is not None:
+            seen_hook.add(h)
+        seen_pair[(b, h)].add(vlang(i))
+
+    def thumb(i, t):
+        k = int(round(t / 0.5)) + 1
+        return f"../frames/{V[i]['md5']}/h_{min(k, 60):03d}.jpg"
+
+    videos = []
+    for i in range(n):
+        he = hook_end.get(i) if i in hook_end else (OPEN_S if i in windows else 0.0)
+        has_hook = i in windows
+        videos.append(dict(
+            i=i, ad=V[i]["ads"][0], ads=info[i]["ads"], start=str(info[i]["start"]),
+            stop=str(info[i]["last_stop"]) if info[i]["last_stop"] else None, active=info[i]["active"],
+            reach=info[i]["reach"], days=round(info[i]["days"], 1), dur=V[i]["dur"], iv=info[i]["iv"],
+            lang=vlang(i), ad_lang=info[i]["ad_lang"], hook_lang=hook_lang(i),
+            voice=vl.get(V[i]["md5"], {}).get("speech_s", 0) >= 3 if vl else None,
+            body=body_of[i], hook=hook_of.get(i), hook_s=round(he, 1) if has_hook else 0.0,
+            hook_known=i in hook_end, kind=kind[i], title=info[i]["title"][:80],
+            geo=info[i]["geo"], us_ads=info[i]["us_ads"],
+            th=[thumb(i, 0), thumb(i, min(he, 30) / 2 if has_hook else 1), thumb(i, min(he, 29.5) if has_hook else 3)],
+            th_body=thumb(i, min(he, 29.5) + 2 if has_hook else 6)))
+    # столбец «в США» в рейтингах нужен, только если доля США различает тела: у 20 крупнейших по охвату она
+    # расходится хотя бы на 30 пунктов. Иначе (везде 80% или везде 0) столбец ничего не сообщает — остаётся фильтр
+    by = collections.defaultdict(lambda: [0, 0, 0])
+    for v in videos:
+        by[v["body"]][0] += v["ads"]
+        by[v["body"]][1] += v["us_ads"]
+        by[v["body"]][2] += v["reach"]
+    share = [u / a for a, u, _ in sorted(by.values(), key=lambda x: -x[2])[:20] if a]
+    us_col = bool(share) and max(share) - min(share) >= 0.3
+    return dict(videos=videos, n_hooks=len(hg), n_bodies=nb, snap=str(snap), recent_d=RECENT_D, us_col=us_col,
+                win=win, countries=countries or [],
+                hook_edges=len(hedges), lang_from_video=bool(vl), geo_known=any(x["geo"] for x in info),
+                body_centers=[b["center"] for b in pj["bodies"]], hook_centers=[g["center"] for g in hg])
+
+
+PAGE = r"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Хуки и тела — __TITLE__</title>
+<style>
+.viz-root{color-scheme:light;--page:#f9f9f9;--surface-1:#fff;--text-primary:#191919;--text-secondary:#666;--grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.10);
+--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647;--other:#b4b4b4;--good:#0aac23;--warning:#fbb315;--critical:#dc3c3d;--chip:#eef3fb}
+@media (prefers-color-scheme:dark){.viz-root{color-scheme:dark;--page:#0b0b0b;--surface-1:#191919;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.10);
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263;--other:#5c5c5c;--chip:#22262d}}
+body{margin:0;background:var(--page);color:var(--text-primary);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.wrap{max-width:1400px;margin:0 auto;padding:20px}
+h1{font-size:22px;margin:0 0 4px} h2{font-size:16px;margin:0 0 8px}
+.sub{color:var(--text-secondary);max-width:1000px}
+.card{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin:12px 0}
+.filters{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:flex-start}
+.fgroup{display:flex;flex-direction:column;gap:4px}.fgroup>label{font-size:12px;color:var(--text-secondary)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary);border-radius:14px;padding:2px 10px;cursor:pointer;font-size:13px}
+.chip[aria-pressed=true]{background:var(--chip);border-color:var(--s1);font-weight:600}
+input[type=date],input[type=number],select{font:inherit;padding:2px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface-1);color:var(--text-primary)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:10px 14px}
+.kpi .v{font-size:26px;font-weight:600}.kpi .l{color:var(--text-secondary);font-size:12px}
+.row2{display:grid;grid-template-columns:1fr;gap:0}
+.ctl{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 0 6px;font-size:12px;color:var(--text-secondary)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}.seg button{border:0;background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:12px;padding:2px 9px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--chip);font-weight:600}@media(max-width:900px){.row2{grid-template-columns:1fr}}
+.lead{margin:0;color:var(--text-secondary)}
+.how{margin-top:4px;color:var(--text-secondary);font-size:13px}.how summary{cursor:pointer;color:var(--s1);width:max-content}
+.how ul{margin:6px 0 0;padding-left:18px;max-width:900px}.how li{margin:2px 0}.how b{color:var(--text-primary);font-weight:600}
+.lgd{display:grid;grid-template-columns:3fr 2fr;gap:4px 18px;margin:2px 0 10px}
+.lgd-col{display:flex;flex-direction:column;gap:2px}
+.lgd-col h3{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-secondary);margin:0 0 2px 6px;font-weight:600}
+.lgd-item{display:flex;gap:8px;align-items:flex-start;text-align:left;border:0;background:none;font:inherit;color:inherit;padding:4px 6px;border-radius:6px;cursor:pointer}
+.lgd-item:hover{background:var(--chip)}.lgd-item[aria-pressed=true]{background:var(--chip);box-shadow:inset 0 0 0 1px var(--s1)}
+.lgd-item .sw{width:12px;height:12px;border-radius:3px;flex:none;margin-top:3px}
+.lgd-item b{display:block;font-size:13px;font-weight:600;line-height:1.3}.lgd-item span{display:block;font-size:12px;color:var(--text-secondary);line-height:1.3}
+@media(max-width:700px){.lgd{grid-template-columns:1fr}}
+.notes{margin:8px 0 10px;padding-left:18px;font-size:13px;color:var(--text-secondary);max-width:1000px}.notes li{margin:3px 0}.notes b{color:var(--text-primary);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--text-secondary);margin:4px 0 6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+svg text{fill:var(--text-secondary);font-size:11px}
+.tip{position:fixed;pointer-events:none;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.15);display:none;z-index:20;max-width:280px}
+.tip b{display:block;margin-bottom:3px;color:var(--text-primary)} .tip div{display:flex;gap:8px;justify-content:space-between;color:var(--text-primary)}
+.tabs{display:flex;gap:6px;margin-bottom:8px}.tab{border:0;background:none;color:var(--text-secondary);font:inherit;font-weight:600;padding:6px 10px;border-bottom:2px solid transparent;cursor:pointer}
+.tab[aria-selected=true]{color:var(--text-primary);border-color:var(--s1)}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 8px;border-bottom:1px solid var(--grid);text-align:left;vertical-align:middle}
+th{font-size:12px;color:var(--text-secondary);font-weight:600;cursor:pointer;white-space:nowrap;position:sticky;top:0;background:var(--surface-1)}
+th[data-sort]:after{content:" ↕";opacity:.35}th.asc:after{content:" ↑";opacity:1}th.desc:after{content:" ↓";opacity:1}
+td.n{text-align:right;font-variant-numeric:tabular-nums}th.n{text-align:right}
+.thumbs{white-space:nowrap;display:inline-block}.thumbs img{height:72px;border-radius:3px;margin-right:2px;vertical-align:middle}
+tr.grp{cursor:pointer}tr.grp:hover{background:var(--chip)}tr.det td{background:var(--page);padding:4px 8px 10px 30px}
+.badge{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.badge i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.vlist{display:flex;flex-wrap:wrap;gap:8px}.vitem{background:var(--surface-1);border:1px solid var(--border);border-radius:8px;padding:6px;width:290px;font-size:12px;display:flex;gap:6px}
+.vitem img{height:56px;border-radius:3px}.muted{color:var(--text-secondary)} a{color:var(--s1)}
+.kindtag{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+.note{font-size:12px;color:var(--text-secondary);margin-top:6px}
+/* разбивка: легенда слева, график справа; на узком экране — друг под другом */
+.brow{display:flex;gap:10px 48px;align-items:flex-start;margin-bottom:8px}.bleg{flex:0 0 290px;min-width:0;padding-top:4px}.bmain{flex:1 1 0;min-width:0}.bmain svg{display:block}
+.bleg .lgd{grid-template-columns:1fr;gap:10px;margin:0}.bleg .legend{flex-direction:column;gap:5px;margin:4px 0 0 6px;font-size:13px}
+@media(max-width:820px){.brow{flex-direction:column-reverse}.bleg{flex:none;width:100%}.bmain{flex:none;width:100%}}
+/* на узком экране таблица прокручивается внутри карточки, а не вылезает за её край */
+#tbl{overflow-x:auto}#tbl th{white-space:normal;position:static}
+@media(max-width:1250px){.thumbs img{height:56px}}
+</style></head><body class="viz-root"><div class="wrap">
+<h1>Хуки и тела креативов — __TITLE__</h1>
+<div class="sub" id="sub"></div>
+
+<div class="card filters" id="filters">
+ <div class="fgroup"><label>Язык ролика</label><div class="chips" id="f-lang"></div></div>
+ <div class="fgroup"><label>Первый показ ролика</label><div class="chips" id="f-preset"></div>
+   <div><input type="date" id="f-from"> — <input type="date" id="f-to"></div></div>
+ <div class="fgroup"><label>Тип креатива</label><div class="chips" id="f-kind"></div></div>
+ <div class="fgroup" id="fg-us"><label title="По США Meta не отдаёт охват — известно только, показывалось ли объявление там">США (факт показа, без охвата)</label><div class="chips" id="f-us"></div></div>
+ <div class="fgroup"><label>Прочее</label>
+   <label class="muted"><input type="checkbox" id="f-new"> только новые по содержанию (без локализаций и перезапусков)</label>
+   <label class="muted"><input type="checkbox" id="f-active"> только ролики с активными объявлениями</label>
+   <label class="muted"><input type="checkbox" id="f-voice"> только с озвучкой</label>
+   <label class="muted">групп от <input type="number" id="f-min" value="1" min="1" style="width:50px"> роликов</label></div>
+</div>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="card"><h2>Разбивка роликов</h2>
+  <div class="brow"><div class="bleg"><div class="lgd" id="lg-kind"></div><div class="legend" id="lg-b"></div></div>
+   <div class="bmain">
+   <div class="ctl"><label>Ось X <select id="bx"></select></label><label>Breakdown <select id="bb"></select></label>
+   <label>Считать <select id="bm"><option value="n">роликов</option><option value="ads">объявлений</option><option value="reach">охват EU</option></select></label>
+   <span class="seg" id="bp"><button data-p="0" aria-pressed="false">штуки</button><button data-p="1" aria-pressed="true">100%</button></span></div>
+   <svg id="ch-b" width="100%" height="260"></svg></div></div>
+  <ul class="notes" id="bnote"></ul></div>
+
+<div class="card">
+ <div class="tabs" role="tablist"><button class="tab" role="tab" data-t="hooks" aria-selected="true">Хуки</button><button class="tab" role="tab" data-t="bodies" aria-selected="false">Тела</button><button class="tab" role="tab" data-t="videos" aria-selected="false">Все ролики</button></div>
+ <ul class="notes" id="tabnote"></ul>
+ <div id="tbl"></div>
+</div>
+<div class="tip" id="tip"></div>
+</div>
+<script>
+const D = __DATA__;
+const KINDS = ["новое тело","новый хук на старом теле","перенос хука на другое тело","локализация","перезапуск"];
+const KCOL = ["var(--s1)","var(--s2)","var(--s3)","var(--s4)","var(--s5)"];
+const KDESC = {"новое тело":"Геймплей, которого раньше не было","новый хук на старом теле":"Знакомый геймплей, новое начало",
+ "перенос хука на другое тело":"Уже использованное начало приклеили к другому геймплею","локализация":"Тот же ролик на новом языке",
+ "перезапуск":"Тот же ролик в новом файле: повторная загрузка, другой заголовок или длина"};
+const SNAP = new Date(D.snap), RECENT = D.recent_d;
+// начало окна сбора (date_min приложения): с него начинаются графики и подписи
+const WIN = D.win||"", WIN_RU = WIN?new Date(WIN).toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).replace(" г.",""):"начала сбора";
+const GEO_RU = D.countries&&D.countries.length?(D.countries.length<=4?D.countries.join(", "):D.countries.length+" "+(n=>n%10===1&&n%100!==11?"страна":n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?"страны":"стран")(D.countries.length)):"";
+const V = D.videos;
+const el=(t,a={},...c)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k==="class")e.className=v;else if(k==="text")e.textContent=v;else e.setAttribute(k,v)}for(const x of c)if(x!=null)e.append(x);return e};
+const fmt=n=>n.toLocaleString("ru-RU");
+const days=(a,b)=>Math.round((a-b)/864e5);
+// подписи групп: Х1.. и Т1.. по убыванию числа роликов (по всем данным)
+function labels(key,prefix){const c={};V.forEach(v=>{if(v[key]!=null)c[v[key]]=(c[v[key]]||0)+1});
+ const ids=Object.keys(c).sort((a,b)=>c[b]-c[a]||a-b);const m={};ids.forEach((id,k)=>m[id]=prefix+(k+1));return m}
+const HL=labels("hook","Х"), BL=labels("body","Т");
+
+// шапка: одна строка + раскрывающийся список «как считается»
+document.getElementById("sub").replaceChildren(
+ el("p",{class:"lead",text:`Срез на ${D.snap} · ${V.length} роликов · объявления, которые показывались с ${WIN_RU}${GEO_RU?" ("+GEO_RU+")":""}`}),
+ el("details",{class:"how",open:""},el("summary",{text:"Как считается"}),el("ul",{},...[
+  ["Хук","начало ролика до общего тела. Граница — по выравниванию кадров с другим роликом того же тела."],
+  ["Одинаковый хук","первые секунды хука совпадают кадр в кадр."],
+  ["Хук не отделён","у ролика без повторов тело не с чем сравнить, его хуком считаются первые 3 с."],
+  ["Первый показ","самая ранняя дата начала показа среди объявлений с этим видеофайлом. Не дата создания креатива."],
+  ["Открутка","сколько дней шли объявления ролика; у активных — до даты среза."],
+  ["Язык ролика",D.lang_from_video?"по озвучке и тексту в кадре; если их нет — по объявлению.":"пока по languages объявления (язык по видеоряду ещё считается)."],
+  ["Ограничение",`ролики, остановленные до ${WIN_RU}, в выборку не попали. Для ранних дат «новое» может быть завышено.`]
+ ].map(([t,d])=>el("li",{},el("b",{text:t+" — "}),d)))));
+
+// ---- фильтры
+const NEWK=new Set(KINDS.slice(0,3));
+const st={lang:new Set(),kind:new Set(),us:"",from:"",to:"",active:false,voice:false,onlynew:false,min:1,tab:"hooks",sort:{hooks:["videos",-1],bodies:["videos",-1],videos:["start",-1]},open:new Set()};
+const langs=Object.entries(V.reduce((a,v)=>(a[v.lang||"?"]=(a[v.lang||"?"]||0)+1,a),{})).sort((a,b)=>b[1]-a[1]);
+function chips(id,items,set){const box=document.getElementById(id);items.forEach(([val,lab])=>{const b=el("button",{class:"chip","aria-pressed":"false",text:lab});
+ b.onclick=()=>{set.has(val)?set.delete(val):set.add(val);b.setAttribute("aria-pressed",set.has(val));render()};box.append(b)})}
+chips("f-lang",langs.map(([l,n])=>[l,`${l} · ${n}`]),st.lang);
+chips("f-kind",KINDS.map(k=>[k,k]),st.kind);
+document.querySelectorAll("#f-kind .chip").forEach((b,i)=>b.prepend(el("span",{class:"kindtag",style:`background:${KCOL[i]}`})));
+// США: «только США» — ролик шёл в США и не шёл ни в одной стране Тир-1 Европы
+const usOk=(v,g)=>!g||(g==="in"?v.us_ads>0:g==="out"?v.geo==="eu":v.geo==="us");
+if(D.geo_known)[["","все"],["in","идёт в США"],["out","не идёт в США"],["only","только США"]].forEach(([val,lab],i)=>{
+ const b=el("button",{class:"chip","aria-pressed":String(i===0),text:val?`${lab} · ${V.filter(v=>usOk(v,val)).length}`:lab});
+ b.onclick=()=>{st.us=val;document.querySelectorAll("#f-us .chip").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));render()};document.getElementById("f-us").append(b)});
+else document.getElementById("fg-us").style.display="none";
+const iso=d=>d.toISOString().slice(0,10);
+[["14 дней",14],["30 дней",30],["90 дней",90],["всё",0]].forEach(([lab,n])=>{const b=el("button",{class:"chip","aria-pressed":"false",text:lab});
+ b.onclick=()=>{document.querySelectorAll("#f-preset .chip").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed","true");
+ st.from=n?iso(new Date(SNAP-n*864e5)):"";st.to="";document.getElementById("f-from").value=st.from;document.getElementById("f-to").value="";render()};document.getElementById("f-preset").append(b)});
+document.getElementById("f-from").onchange=e=>{st.from=e.target.value;render()};
+document.getElementById("f-to").onchange=e=>{st.to=e.target.value;render()};
+document.getElementById("f-active").onchange=e=>{st.active=e.target.checked;render()};
+document.getElementById("f-new").onchange=e=>{st.onlynew=e.target.checked;render()};
+document.getElementById("f-voice").onchange=e=>{st.voice=e.target.checked;render()};
+if(!D.lang_from_video)document.getElementById("f-voice").parentElement.style.display="none";
+document.getElementById("f-min").oninput=e=>{st.min=+e.target.value||1;render()};
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{st.tab=b.dataset.t;document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected",x===b));render()});
+
+function filtered(){return V.filter(v=>(!st.lang.size||st.lang.has(v.lang||"?"))&&(!st.kind.size||st.kind.has(v.kind))&&(!st.from||v.start>=st.from)&&(!st.to||v.start<=st.to)&&(!st.active||v.active>0)&&(!st.voice||v.voice)&&(!st.onlynew||NEWK.has(v.kind))&&usOk(v,st.us))}
+
+// ---- агрегаты по группам
+function groups(vs,key){const g=new Map();vs.forEach(v=>{const k=v[key];if(k==null&&key!=="hook")return;const id=k==null?"none":k;if(!g.has(id))g.set(id,[]);g.get(id).push(v)});
+ return [...g.entries()].map(([id,m])=>{const ads=m.reduce((a,v)=>a+v.ads,0);
+  // первый показ (самый ранний и самый поздний), активность и статус — по всем роликам группы, а не только попавшим под фильтр
+  const am=V.filter(v=>(v[key]==null?"none":String(v[key]))===String(id));const act=am.reduce((a,v)=>a+v.active,0);
+  const known=m.filter(v=>v.hook_known&&v.hook_s>0);const last=am.map(v=>v.start).sort().pop(),first=am.map(v=>v.start).sort()[0];
+  const recent=days(SNAP,new Date(last))<=RECENT;
+  const status=act===0?"перестали":recent?"клеят сейчас":"крутится, новых нет";
+  const lc={};m.forEach(v=>lc[v.lang||"?"]=(lc[v.lang||"?"]||0)+1);
+  const c=id==="none"?null:(key==="hook"?D.hook_centers[id]:(D.body_centers[id]!=null?D.body_centers[id]:m[0].i));
+  const center=V[c]||m[0];
+  return {id,m,videos:m.length,ads,us:m.reduce((a,v)=>a+(v.us_ads||0),0),active:act,first,last,status,
+   bodies:new Set(m.map(v=>v.body)).size,hooks:new Set(m.filter(v=>v.hook!=null).map(v=>v.hook)).size,
+   newhooks:new Set(m.filter(v=>v.kind==="новый хук на старом теле"&&days(SNAP,new Date(v.start))<=RECENT).map(v=>v.hook)).size,
+   nohook:m.filter(v=>v.hook==null).length,
+   hook_s:known.length?known.reduce((a,v)=>a+v.hook_s,0)/known.length:null,
+   sep:m.some(v=>v.hook_known),
+   days:m.reduce((a,v)=>a+v.days*v.ads,0)/ads,reach:m.reduce((a,v)=>a+v.reach,0),
+   langs:(e=>e.slice(0,4).map(([l,n])=>`${l} ${n}`).join(", ")+(e.length>4?` +${e.length-4}`:""))(Object.entries(lc).sort((a,b)=>b[1]-a[1])),center}})}
+
+function badge(s){const col={"клеят сейчас":"var(--good)","крутится, новых нет":"var(--warning)","перестали":"var(--critical)"}[s];
+ const ic={"клеят сейчас":"▲ ","крутится, новых нет":"■ ","перестали":"✕ "}[s];return el("span",{class:"badge"},el("i",{style:`background:${col}`}),ic+s)}
+function imgs(srcs){const d=el("span",{class:"thumbs"});srcs.forEach(s=>d.append(el("img",{src:s,loading:"lazy",alt:""})));return d}
+function link(v){return el("a",{href:"https://www.facebook.com/ads/library/?id="+v.ad,target:"_blank",text:"…"+v.ad.slice(-5)})}
+
+function videoCard(v){const k=KINDS.indexOf(v.kind);
+ return el("div",{class:"vitem"},imgs([v.th[0],v.th_body]),el("div",{},link(v),` · первый показ ${v.start}`,el("br"),
+  `видео ${v.lang||"?"} · объявл. ${v.ad_lang}`+(v.voice===false?" · без озвучки":""),el("br"),
+  v.hook==null?"без хука":(v.hook_known?`${HL[v.hook]}, хук ${v.hook_s} с`:`${HL[v.hook]}, хук не отделён`),` · ${BL[v.body]}`,el("br"),
+  el("span",{class:"kindtag",style:`background:${KCOL[k]}`}),v.kind,el("br"),
+  el("span",{class:"muted",text:`${v.ads} объявл., активных ${v.active}, открутка ${v.days} дн`})))}
+
+const COLS={
+ hooks:[["","кадры хука",g=>g.id==="none"?el("span",{class:"muted",text:"тело с первого кадра"}):imgs(g.center.th)],
+  ["label","хук",g=>g.id==="none"?"без хука":HL[g.id]+(g.sep?"":" (не отделён)")],
+  ["videos","роликов",g=>g.videos,1],["bodies","разных тел",g=>g.bodies,1],["langs","языки",g=>g.langs],
+  ["first","первый показ",g=>g.first],["last","первый показ последнего ролика",g=>g.last],["active","активных объявл.",g=>g.active,1],
+  ["status","статус",g=>badge(g.status)],["hook_s","длина хука, с",g=>g.hook_s==null?"—":g.hook_s.toFixed(1),1],
+  ["us","в США, объявл.",g=>g.us?`${g.us} из ${g.ads}`:"—",1],["days","открутка, дн",g=>g.days.toFixed(0),1],["reach","охват EU",g=>fmt(g.reach),1]],
+ bodies:[["","кадр тела",g=>imgs([g.center.th_body])],["label","тело",g=>BL[g.id]],
+  ["videos","роликов",g=>g.videos,1],["hooks","разных хуков",g=>g.hooks,1],["newhooks",`новых хуков за ${RECENT} дн`,g=>g.newhooks,1],
+  ["nohook","роликов без хука",g=>g.nohook,1],["langs","языки",g=>g.langs],["first","первый показ",g=>g.first],["last","первый показ последнего ролика",g=>g.last],
+  ["active","активных объявл.",g=>g.active,1],["status","статус",g=>badge(g.status)],["us","в США, объявл.",g=>g.us?`${g.us} из ${g.ads}`:"—",1],["days","открутка, дн",g=>g.days.toFixed(0),1],["reach","охват EU",g=>fmt(g.reach),1]],
+ videos:[["","хук · тело",v=>imgs([v.th[0],v.th_body])],["ad","ролик",v=>link(v)],["start","первый показ",v=>v.start],["lang","язык видео",v=>v.lang||"?"],
+  ["ad_lang","язык объявл.",v=>v.ad_lang],["hook","хук",v=>v.hook==null?"—":HL[v.hook]],["hook_s","длина хука, с",v=>v.hook==null?"—":v.hook_known?v.hook_s:"не отделён",1],
+  ["body","тело",v=>BL[v.body]],["kind","тип креатива",v=>{const k=KINDS.indexOf(v.kind);return el("span",{},el("span",{class:"kindtag",style:`background:${KCOL[k]}`}),v.kind)}],
+  ["geo","США",v=>v.geo==null?"?":v.geo==="eu"?"нет":v.geo==="us"?"только США":`да · ${v.us_ads} из ${v.ads}`],
+  ["active","активных объявл.",v=>v.active,1],["days","открутка, дн",v=>v.days,1],["reach","охват EU",v=>fmt(v.reach),1]]};
+for(const k in COLS)COLS[k]=COLS[k].filter(c=>(c[0]!=="us"||D.us_col)&&(c[0]!=="geo"||D.geo_known));
+const ALLROWS="первый показ, первый показ последнего ролика, активные объявления и статус — по всем роликам группы, даже если часть скрыта фильтрами. Остальные столбцы — по роликам под фильтрами.";
+const NOTES={
+ hooks:[["Строка","один хук и все ролики, которые с него начинаются. Нажмите на строку — откроется список роликов."],
+  ["Без хука","ролики, которые начинаются сразу с тела."],
+  ["Разных тел","к скольким разным телам приклеен этот хук."],
+  ["Статус",`▲ клеят сейчас — за последние ${RECENT} дней вышел новый ролик с этим хуком; ■ крутится, новых нет — объявления идут, новых роликов нет; ✕ перестали — все объявления остановлены.`],
+  ["По всем роликам",ALLROWS]],
+ bodies:[["Строка","одно тело — геймплей, который повторяется в разных роликах после хука (не меньше 60% совпадает кадр в кадр). Ролик без повторов — отдельное тело. Нажмите на строку — откроется список роликов."],
+  ["Разных хуков","сколько разных начал клеят к этому телу."],
+  [`Новых хуков за ${RECENT} дн`,`из них впервые появились за последние ${RECENT} дней.`],
+  ["Роликов без хука","ролики с этим телом, которые начинаются сразу с него."],
+  ["Статус","как у хуков: клеят сейчас / крутится, новых нет / перестали."],
+  ["По всем роликам",ALLROWS]],
+ videos:[["Строка","один ролик (видеофайл) под фильтрами. Сортировка — клик по заголовку столбца."],
+  ["Хук · тело","первый кадр хука и кадр тела."],
+  ["Тип креатива","тип ролика на момент его первого показа — как в легенде разбивки."],
+  ["США","шли ли объявления ролика в США: «да · 3 из 5» — три объявления из пяти; «только США» — в США шёл, а в странах Тир-1 Европы нет. Охвата по США Meta не отдаёт, поэтому у таких роликов смотреть на число объявлений и открутку. Кампании, которые идут только в США без единого показа в Европе, в библиотеке не видны."]]};
+const notes=items=>items.map(([t,d])=>el("li",{},el("b",{text:t+" — "}),d));
+
+function sortKey(row,k){const v=row[k];return k==="label"?(row.id==="none"?1e9:+String(HL[row.id]||BL[row.id]||"").slice(1)):k==="status"?["клеят сейчас","крутится, новых нет","перестали"].indexOf(v):v}
+function table(rows,cols,tab,expand){const [sk,sd]=st.sort[tab];
+ rows.sort((a,b)=>{let x=sortKey(a,sk),y=sortKey(b,sk);if(x==null)x=-1e9;if(y==null)y=-1e9;return (x>y?1:x<y?-1:0)*sd});
+ const t=el("table"),hr=el("tr");cols.forEach(([k,lab,,num])=>{const th=el("th",{class:num?"n":"",text:lab});if(k){th.dataset.sort=k;if(k===sk)th.classList.add(sd>0?"asc":"desc");
+  th.onclick=()=>{st.sort[tab]=[k,k===sk?-sd:-1];render()}}hr.append(th)});t.append(el("thead",{},hr));
+ const tb=el("tbody");rows.slice(0,400).forEach(r=>{const tr=el("tr",{class:expand?"grp":""});cols.forEach(([k,,f,num])=>{const v=f(r);tr.append(el("td",{class:num?"n":""},v instanceof Node?v:document.createTextNode(String(v))))});
+  tb.append(tr);if(expand){const key=tab+r.id;tr.onclick=()=>{st.open.has(key)?st.open.delete(key):st.open.add(key);render()};
+   if(st.open.has(key)){const box=el("div",{class:"vlist"});r.m.slice().sort((a,b)=>a.start<b.start?1:-1).forEach(v=>box.append(videoCard(v)));tb.append(el("tr",{class:"det"},el("td",{colspan:cols.length},box)))}}});
+ t.append(tb);return t}
+
+// ---- графики
+const tip=document.getElementById("tip");
+function showTip(e,title,rows){tip.replaceChildren(el("b",{text:title}),...rows.map(([c,l,v])=>el("div",{},el("span",{},c?el("i",{class:"kindtag",style:`background:${c}`}):"",l),el("span",{text:String(v)}))));
+ tip.style.display="block";tip.style.left=Math.min(e.clientX+14,innerWidth-300)+"px";tip.style.top=(e.clientY+14)+"px"}
+const hideTip=()=>tip.style.display="none";
+const NS="http://www.w3.org/2000/svg";const s=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+function niceStep(m){const raw=Math.max(1,m/4),p=10**Math.floor(Math.log10(raw));return [1,2,5,10].map(k=>k*p).find(k=>k>=raw)}
+function bars(svg,cats,series,colors,titleOf,o={}){svg.replaceChildren();const W=svg.clientWidth||600,H=240,L=o.pct?40:44,R=8,T=o.pct?20:8,B=34;
+ const names=o.names||KINDS,raw=series;const tot=cats.map((_,i)=>raw.reduce((a,sr)=>a+sr[i],0));
+ if(o.pct)series=raw.map(sr=>sr.map((v,i)=>tot[i]?v/tot[i]*100:0));
+ const top=o.pct?100:Math.max(1,...tot);const step=o.pct?25:niceStep(top),mx=o.pct?100:Math.ceil(top/step)*step;const y=v=>T+(H-T-B)*(1-v/mx);
+ const tick=v=>o.pct?v+"%":v>=1e6?(v/1e6).toFixed(v%1e6?1:0)+" млн":v>=1e4?Math.round(v/1e3)+" тыс":Math.round(v);
+ for(let v=0;v<=mx;v+=step){const k=v;svg.append(s("line",{x1:L,x2:Math.min(W-R,L+Math.min((W-L-R)/cats.length,o.wide?96:60)*cats.length),y1:y(v),y2:y(v),stroke:k?"var(--grid)":"var(--axis)"}));const tx=s("text",{x:L-4,y:y(v)+4,"text-anchor":"end"});tx.textContent=tick(v);svg.append(tx)}
+ const bw=Math.min((W-L-R)/cats.length,o.wide?96:60),w=Math.max(2,Math.min(o.wide?56:28,bw-4));
+ cats.forEach((c,i)=>{const x=L+bw*i+(bw-w)/2;let acc=0;series.forEach((sr,j)=>{if(!sr[i])return;const h=y(acc)-y(acc+sr[i]);
+   svg.append(s("rect",{x,y:y(acc+sr[i])+1,width:w,height:Math.max(0,h-2),rx:j===series.length-1||!series.slice(j+1).some(q=>q[i])?3:0,fill:colors[j]}));acc+=sr[i]});
+  const hit=s("rect",{x:L+bw*i,y:T,width:bw,height:H-T-B,fill:"transparent"});hit.onmousemove=e=>showTip(e,titleOf(i),raw.map((sr,j)=>[colors[j],raw.length>1?names[j]:(o.unit||"роликов"),
+   fmt(sr[i])+(raw.length>1&&tot[i]?` · ${Math.round(sr[i]/tot[i]*100)}%`:"")]).filter((r,j)=>raw.length===1||raw[j][i]).reverse().concat(raw.length>1?[[null,"всего",fmt(tot[i])]]:[]));hit.onmouseleave=hideTip;svg.append(hit);
+  if(o.pct&&tot[i]){const tn=s("text",{x:L+bw*i+bw/2,y:T-6,"text-anchor":"middle"});tn.textContent=fmt(tot[i]);svg.append(tn)}
+  if(cats.length<=16||i%Math.ceil(cats.length/12)===0){const tx=s("text",{x:L+bw*i+bw/2,y:H-B+14,"text-anchor":"middle"});tx.textContent=c;svg.append(tx)}})}
+
+// ---- разбивка: ось X и разбивка — любые из измерений; цвет следует за значением, а не за местом в фильтре
+const RAMP=["#b6d5f8","#84b9f3","#519ced","#257de0","#2370cd","#1b64be","#1757ac","#0e3d7e"];
+const CAT=["var(--s1)","var(--s2)","var(--s3)","var(--s4)","var(--s5)","var(--s6)","var(--s7)","var(--s8)"];
+const LANG_ORDER=Object.entries(V.reduce((a,v)=>(a[v.lang||"?"]=(a[v.lang||"?"]||0)+1,a),{})).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
+const MONTHS=[...new Set(V.map(v=>v.start.slice(0,7)))].sort();
+
+const MON_RU=["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"];
+const monLab=m=>MON_RU[+m.slice(5)-1]+" "+m.slice(2,4);
+// календарный месяц показа: ролик попадает в каждый месяц, в котором шло хоть одно его объявление
+// (с первого дня показа до остановки, у активных — до даты среза)
+function monthsOf(a,b){const out=[];let y=+a.slice(0,4),m=+a.slice(5,7);const ye=+b.slice(0,4),me=+b.slice(5,7);
+ while(y<ye||(y===ye&&m<=me)){out.push(`${y}-${String(m).padStart(2,"0")}`);m++;if(m>12){m=1;y++}}return out}
+const ivMonths=iv=>monthsOf(WIN&&iv[0]<WIN?WIN:iv[0],iv[1]||D.snap);
+const CALM=[...new Set(V.flatMap(v=>v.iv.flatMap(ivMonths)))].sort();
+const DIMS={
+ cal:{name:"календарный месяц (в показе)",order:CALM,lab:monLab,xonly:true,
+  multi:(v,m)=>{const c={};v.iv.forEach(iv=>ivMonths(iv).forEach(mo=>c[mo]=(c[mo]||0)+1));return Object.entries(c).map(([mo,n])=>[mo,m==="ads"?n:1])}},
+ all:{name:"все ролики",f:()=>"все ролики",order:["все ролики"],xonly:true},
+ month:{name:"месяц первого показа",f:v=>v.start.slice(0,7),order:MONTHS,lab:monLab,ord:true,seriesonly:true},
+ lang:{name:"язык ролика",f:v=>v.lang||"?",order:LANG_ORDER,lab:c=>c==="?"?"не определён":c},
+ kind:{name:"тип креатива (5 типов)",f:v=>v.kind,order:KINDS,colors:KCOL},
+ status:{name:"объявления сейчас",f:v=>v.active>0?"есть активные":"все остановлены",order:["есть активные","все остановлены"]},
+ voice:{name:"озвучка",f:v=>v.voice?"с озвучкой":"без озвучки",order:["с озвучкой","без озвучки"],needLang:true}};
+const bst={x:"cal",b:"kind",m:"n",pct:true};
+function dimCats(d,asSeries){const D_=DIMS[d];let ord=D_.order.slice(),fold=null;
+ if(asSeries&&ord.length>8){if(D_.ord){fold="раньше";const keep=ord.slice(-7);const old=new Set(ord.slice(0,-7));return {cats:[fold,...keep],map:v=>old.has(D_.f(v))?fold:D_.f(v),lab:c=>c===fold?"раньше":(D_.lab||String)(c),colors:["var(--other)",...CAT.slice(0,7)]}}
+  fold="другие";const keep=new Set(ord.slice(0,7));const lab=c=>c===fold?fold:(D_.lab||String)(c);
+  return {cats:[...ord.slice(0,7),fold],map:v=>keep.has(D_.f(v))?D_.f(v):fold,lab,colors:[...ord.slice(0,7).map((c,i)=>c==="?"?"#dcdcdc":CAT[i]),"var(--other)"]}}
+ // месяцы — тоже разными цветами (как категории), чтобы соседние месяцы легко различались
+ const colors=D_.colors||ord.map((c,i)=>c==="?"?"#dcdcdc":CAT[i%8]);
+ return {cats:ord,map:D_.f,lab:D_.lab||String,colors}}
+function initBreakdown(){const opts=Object.entries(DIMS).filter(([k,d])=>!d.needLang||D.lang_from_video);
+ const bx=document.getElementById("bx"),bb=document.getElementById("bb");
+ opts.forEach(([k,d])=>{if(!d.seriesonly)bx.append(el("option",{value:k,text:d.name}));if(!d.xonly)bb.append(el("option",{value:k,text:d.name}))});
+ bx.value=bst.x;bb.value=bst.b;bx.onchange=e=>{bst.x=e.target.value;render()};bb.onchange=e=>{bst.b=e.target.value;render()};
+ document.getElementById("bm").onchange=e=>{bst.m=e.target.value;render()};
+ document.querySelectorAll("#bp button").forEach(b=>b.onclick=()=>{bst.pct=b.dataset.p==="1";document.querySelectorAll("#bp button").forEach(x=>x.setAttribute("aria-pressed",x===b));render()})}
+function breakdown(vs){const XD=DIMS[bst.x],B=dimCats(bst.b,true);
+ // охват EU не делится по месяцам показа — для календарного месяца доступны только ролики и объявления
+ const bm=document.getElementById("bm");bm.querySelector('option[value=reach]').disabled=!!XD.multi;
+ if(XD.multi&&bst.m==="reach"){bst.m="n";bm.value="n"}
+ const w=v=>bst.m==="n"?1:bst.m==="ads"?v.ads:v.reach;
+ const pairs=v=>XD.multi?XD.multi(v,bst.m):[[XD.f(v),w(v)]];
+ const acc={};vs.forEach(v=>{const b=B.map(v);pairs(v).forEach(([x,wt])=>{acc[x]=acc[x]||{};acc[x][b]=(acc[x][b]||0)+wt})});
+ const X={lab:XD.lab||String};const xs=XD.order.filter(c=>acc[c]);
+ const used=B.cats.map((c,j)=>[c,j]).filter(([c])=>xs.some(x=>acc[x][c]));
+ const ser=used.map(([c])=>xs.map(x=>acc[x][c]||0));
+ const cols=used.map(([,j])=>B.colors[j]),names=used.map(([c])=>B.lab(c));
+ const isKind=bst.b==="kind";document.getElementById("lg-kind").style.display=isKind?"":"none";
+ const lb=document.getElementById("lg-b");lb.style.display=isKind?"none":"";
+ lb.replaceChildren(...used.map(([c,j])=>el("span",{},el("i",{style:`background:${B.colors[j]}`}),B.lab(c))));
+ document.getElementById("bnote").replaceChildren(...notes([
+  ...(XD.multi?[["Календарный месяц",`ролик считается в каждом месяце, когда шло хоть одно его объявление. График начинается с ${WIN_RU}: в выборке только объявления, показанные с этой даты. Последний месяц — до ${D.snap}.`]]:[]),
+  ...(bst.pct?[["100%","доли внутри столбца; число над столбцом — сколько всего."]]:[]),
+  ...(bst.b==="lang"||bst.x==="lang"?[["Другие","языки вне первых семи."]]:[]),
+  ["Подсказка","наведите на столбец — значения и доли."+(isKind?" Клик по типу в легенде — фильтр по этому типу.":"")]]));
+ bars(document.getElementById("ch-b"),xs.map(X.lab),ser,cols,i=>`${DIMS[bst.x].name}: ${X.lab(xs[i])}`,
+  {names,pct:bst.pct,unit:{n:"роликов",ads:"объявлений",reach:"охват EU"}[bst.m],wide:true})}
+
+function syncKind(){document.querySelectorAll("#f-kind .chip").forEach((b,i)=>b.setAttribute("aria-pressed",st.kind.has(KINDS[i])));
+ document.querySelectorAll("#lg-kind .lgd-item").forEach((b,i)=>b.setAttribute("aria-pressed",st.kind.has(KINDS[i])))}
+function render(){syncKind();const vs=filtered();
+ // KPI
+ const hk=groups(vs,"hook").filter(g=>g.id!=="none"),bd=groups(vs,"body");const known=vs.filter(v=>v.hook_known&&v.hook_s>0);
+ const recent=vs.filter(v=>days(SNAP,new Date(v.start))<=RECENT);
+ const k=[[fmt(vs.length),"роликов"],[fmt(hk.length),"разных хуков"],[fmt(bd.length),"разных тел"],
+  [known.length?(known.reduce((a,v)=>a+v.hook_s,0)/known.length).toFixed(1)+" с":"—","средняя длина хука"],
+  [vs.length?(vs.reduce((a,v)=>a+v.days*v.ads,0)/Math.max(1,vs.reduce((a,v)=>a+v.ads,0))).toFixed(0)+" дн":"—","средняя открутка объявления"],
+  [fmt(recent.length),`новых роликов (файлов) за ${RECENT} дн`],[fmt(recent.filter(v=>NEWK.has(v.kind)).length),`из них новых по содержанию`],[fmt(recent.filter(v=>v.kind==="новый хук на старом теле").length),`из них новый хук на старом теле`],
+  [fmt(recent.filter(v=>v.kind==="новое тело").length),`из них новое тело`]];
+ document.getElementById("kpis").replaceChildren(...k.map(([v,l])=>el("div",{class:"kpi"},el("div",{class:"v",text:v}),el("div",{class:"l",text:l}))));
+ breakdown(vs);
+ // таблица
+ document.getElementById("tabnote").replaceChildren(...notes(NOTES[st.tab]));
+ let node;if(st.tab==="hooks")node=table(groups(vs,"hook").filter(g=>g.videos>=st.min||g.id==="none"),COLS.hooks,"hooks",true);
+ else if(st.tab==="bodies")node=table(bd.filter(g=>g.videos>=st.min),COLS.bodies,"bodies",true);
+ else node=table(vs.slice(),COLS.videos,"videos",false);
+ document.getElementById("tbl").replaceChildren(node)}
+// легенда: две колонки, пункты кликабельны и работают как фильтр «Что нового в ролике»
+function legendItem(i){const kd=KINDS[i];const b=el("button",{class:"lgd-item","aria-pressed":"false",title:"Показать только этот тип"},
+  el("i",{class:"sw",style:`background:${KCOL[i]}`}),el("div",{},el("b",{text:kd[0].toUpperCase()+kd.slice(1)}),el("span",{text:KDESC[kd]})));
+ b.onclick=()=>{st.kind.has(kd)?st.kind.delete(kd):st.kind.add(kd);render()};return b}
+document.getElementById("lg-kind").append(
+ el("div",{class:"lgd-col"},el("h3",{text:"Новое по содержанию"}),...[0,1,2].map(legendItem)),
+ el("div",{class:"lgd-col"},el("h3",{text:"То же содержание, новый файл"}),...[3,4].map(legendItem)));
+initBreakdown();addEventListener("resize",render);render();
+</script></body></html>
+"""
+
+
+def write_html(D, out, title):
+    data = json.dumps(D, ensure_ascii=False, default=str).replace("</", "<\\/")
+    open(out, "w").write(PAGE.replace("__TITLE__", title).replace("__DATA__", data))
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--manifest", required=True)
+    ap.add_argument("--emb-dir", required=True)
+    ap.add_argument("--pairs", required=True)
+    ap.add_argument("--lang")
+    ap.add_argument("--db", default="data/adlib.duckdb")
+    ap.add_argument("--out", default="data/reports/hooks.html")
+    ap.add_argument("--json", help="сохранить данные отчёта")
+    ap.add_argument("--title", default="Whiteout Survival, iOS")
+    ap.add_argument("--window-start", help="с какой даты в выборке объявления (date_min приложения): начало графиков")
+    ap.add_argument("--countries", help="страны сбора через запятую — для подписи")
+    a = ap.parse_args()
+    V = json.load(open(a.manifest))
+    D = build(V, a.emb_dir, json.load(open(a.pairs)), a.db, a.lang, a.window_start,
+              a.countries.split(",") if a.countries else None)
+    if a.json:
+        json.dump(D, open(a.json, "w"), ensure_ascii=False, default=str)
+    write_html(D, a.out, a.title)
+    vs = D["videos"]
+    print(f"хуков-групп {D['n_hooks']}, связей хук-хук {D['hook_edges']}, тел {D['n_bodies']}")
+    print(collections.Counter(v["kind"] for v in vs))
+    hc = collections.Counter(v["hook"] for v in vs if v["hook"] is not None)
+    print("крупнейшие хуки:", hc.most_common(10))
+    print(a.out)

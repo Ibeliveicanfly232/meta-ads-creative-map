@@ -1,0 +1,62 @@
+# Which apps to analyse. One [apps.<short name>] block per game.
+# Run: .venv/bin/python run.py --app wos --platform ios
+#
+# name             how the app is called in reports
+# page_id          the game's official Facebook page ("Page ID" in the Ad Library)
+# ios_id           App Store id (apps.apple.com/app/id<number>)
+# android_package  Google Play package (play.google.com/store/apps/details?id=<package>)
+# names            how the game is named in ad copy, lower case; the first one is the main name
+# payers           who pays for the ads (the publisher), a case-insensitive regular expression
+# brand            logo words in Latin script; removed before on-screen language detection
+
+[defaults]
+# Collection countries: an ad is stored if it was shown in at least one of them. The API takes one country per
+# request and returns only ads that were shown in the EU or the UK; reach exists only for the EU and the UK.
+countries = ["DE", "FR", "GB", "IT", "ES", "NL", "SE", "NO", "DK", "FI", "CH", "AT", "BE", "IE",
+             "US", "CA", "AU", "NZ", "JP", "KR", "TW", "HK", "SG"]
+# Feed countries for video download: the browser scrolls the page's feed for each of them and fetches the rest
+# ad by ad. Three are enough; a long list only slows the download down.
+feed_countries = ["DE", "FR", "GB"]
+date_min = "2026-11-01"          # take ads shown on or after this date; charts start from it
+platforms = ["ios"]              # ios and android are analysed separately
+
+[apps.wos]
+name = "Whiteout Survival"
+page_id = "101709235817625"
+ios_id = "6443575749"
+android_package = "com.gof.global"
+names = ["whiteout survival", "whiteout"]
+payers = 'diandian|century\s*games'
+brand = ["WHITEOUT", "SURVIVAL"]
+date_min = "2026-08-01"
+platforms = ["ios", "android"]
+
+[apps.royal_match]
+name = "Royal Match"
+page_id = "634112870563430"
+ios_id = "1482155847"
+android_package = "com.dreamgames.royalmatch"
+names = ["royal match"]
+payers = 'dream\s*games'
+brand = ["ROYAL", "MATCH"]
+
+[apps.royal_kingdom]
+name = "Royal Kingdom"
+page_id = "114385861609786"
+ios_id = "1606549505"
+android_package = "com.dreamgames.royalkingdom"
+names = ["royal kingdom"]
+payers = 'dream\s*games'
+brand = ["ROYAL", "KINGDOM"]
+platforms = ["ios", "android"]
+
+[apps.bulldozer_master]
+name = "Bulldozer Master"
+page_id = "1159336357256529"
+ios_id = "6747710694"
+android_package = "io.supercent.bulldozermasters"
+names = ["bulldozer master"]
+payers = 'supercent'
+brand = ["BULLDOZER", "MASTER"]
+date_min = "2026-09-01"
+platforms = ["ios", "android"]

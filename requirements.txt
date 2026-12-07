@@ -1,0 +1,17 @@
+requests>=2.31
+python-dotenv>=1.0
+duckdb>=1.0
+pandas>=2.2
+streamlit>=1.38
+playwright>=1.48
+torch>=2.4
+torchvision>=0.19
+timm>=1.0.20
+scikit-learn>=1.5
+numpy>=2.0
+pillow>=10.0
+faster-whisper>=1.2
+rapidocr>=3.0
+onnxruntime>=1.20
+lingua-language-detector>=2.0
+opencv-python-headless>=4.10

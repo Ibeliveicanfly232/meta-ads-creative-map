@@ -1,0 +1,70 @@
+# meta-ads-creative-map
+
+A teardown tool for mobile game video ads from the Meta Ad Library: what a competitor actually produces.
+
+The pipeline downloads a game's videos, splits each one into a hook (the opening) and a body (the main part), and finds frame-level repeats. The result shows:
+
+- how many unique bodies and hooks the game has;
+- which videos are a new body, a new hook on an old body, a localization or a relaunch;
+- how much new material ships each week;
+- which bodies live longest and collect the most reach.
+
+Example: Whiteout Survival on iOS, ads shown since August 2026. Each row is a body, each dot is a video, the dot size is EU reach, colours are the type of the new video.
+
+![Creative map: bodies as rows, videos as dots on a timeline](docs/img/map.png)
+
+Bodies ranked by pace (EU reach per day in rotation), with ads, languages, hooks and status:
+
+![Scale tab: bodies ranked by reach per day](docs/img/scale.png)
+
+Several games side by side: new videos per period by type, launches per week, reach of new videos:
+
+![Project comparison](docs/img/cmp.png)
+
+## Quick start
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/playwright install chromium
+cp .env.example .env   # put your META_ACCESS_TOKEN here
+.venv/bin/python run.py --app wos --platform ios --dry-run
+```
+
+The full guide, including models, adding your own game and VPS setup: [docs/install.md](docs/install.md).
+
+It runs locally or on a VPS without a GPU. On an Apple Silicon Mac the models use the built-in GPU. A VPS without a GPU is slow: about 1.5 minutes per new video, so the first run of a large game takes about a day.
+
+## Documentation
+
+- [docs/install.md](docs/install.md): setup and running, locally and on a VPS.
+- [docs/meta-token.md](docs/meta-token.md): how to get an Ad Library API token.
+- [research/video-creative-methods.md](research/video-creative-methods.md): how bodies and hooks are found.
+
+## How it works
+
+1. `collector.py`: ads of the game's page through the Ad Library API into DuckDB.
+2. `download_media.py`: videos from the public Ad Library, duplicates stored once.
+3. `analyze.py`: frames and embeddings from two visual models, [SSCD](https://github.com/facebookresearch/sscd-copy-detection) and [DINOv3](https://github.com/facebookresearch/dinov3).
+4. `bodies.py` and `align.py`: frame alignment that finds where the hook ends and the shared body starts.
+5. `lang.py`: video language from the voice-over and on-screen text.
+6. `hooks_report.py`, `board_report.py`: reports and the dashboard.
+
+`run.py` runs all steps with one command. Games are described in `projects.toml`.
+
+The scripts' console output, code comments and the report interface are currently in Russian; an English interface is planned.
+
+## What the data can and cannot tell
+
+- Reach is published by Meta only for the EU and the UK. For the US and other countries only the fact that an ad was shown there is known.
+- The Ad Library API returns only ads that were shown in the EU or the UK at least once.
+- There is no spend, installs or performance data. "Works better" here is a proxy: number of ads, days in rotation, EU reach.
+- A video's first-shown date is the earliest ad start date with that file, not the day the creative was made.
+
+## Data
+
+Videos, frames, embeddings, the database and models stay local in `data/` and `models/` and are not tracked by git. The repository holds only scripts and documentation. The token is stored only in `.env`.
+
+## Terms and license
+
+The code is under the [MIT license](LICENSE). The models it downloads have their own licenses, and the ads belong to their advertisers: read Meta's terms for the Ad Library before publishing anything built on this data. Do not publish downloaded videos.
