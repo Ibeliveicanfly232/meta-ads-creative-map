@@ -33,11 +33,22 @@ cp .env.example .env   # put your META_ACCESS_TOKEN here
 
 The full guide, including models, adding your own game and VPS setup: [docs/install.md](docs/install.md).
 
+### With an AI coding agent
+
+If you use Claude Code, Codex or a similar agent, clone the repository, open it in the agent and paste this:
+
+```text
+Read AGENTS.md in this repository and follow it. Before running anything, ask me which game I want to analyse and the other questions listed there.
+```
+
+[AGENTS.md](AGENTS.md) tells the agent what to ask (the game, platform, period, token), how to add the game to `projects.toml`, to estimate time before long steps and never to print the token.
+
 It runs locally or on a VPS without a GPU. On an Apple Silicon Mac the models use the built-in GPU. A VPS without a GPU is slow: about 1.5 minutes per new video, so the first run of a large game takes about a day.
 
 ## Documentation
 
 - [docs/install.md](docs/install.md): setup and running, locally and on a VPS.
+- [AGENTS.md](AGENTS.md): instructions for an AI coding agent that sets the project up for you.
 - [docs/meta-token.md](docs/meta-token.md): how to get an Ad Library API token.
 - [research/video-creative-methods.md](research/video-creative-methods.md): how bodies and hooks are found.
 
