@@ -32,6 +32,7 @@ import numpy as np
 
 import align
 import bodies
+import i18n
 
 HOOK_THR = 0.75      # SSCD "near-identical frame", same as the strict body threshold
 HOOK_WIN = 4.0       # compare the first seconds of the hook (at most)
@@ -230,10 +231,20 @@ PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Hoo
 --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263;--other:#5c5c5c;--chip:#22262d}}
 body{margin:0;background:var(--page);color:var(--text-primary);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .wrap{max-width:1400px;margin:0 auto;padding:20px}
-h1{font-size:22px;margin:0 0 4px} h2{font-size:16px;margin:0 0 8px}
+h1{font-size:22px;margin:0 0 4px} .hdr{display:flex;gap:12px;align-items:flex-start;justify-content:space-between} h2{font-size:16px;margin:0 0 8px}
 .sub{color:var(--text-secondary);max-width:1000px}
 .card{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin:12px 0}
-.filters{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:flex-start}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin:0 0 14px}
+.fb{flex:1 1 auto;--c:#3b6fe0;border:1px solid color-mix(in srgb,var(--c) 32%,var(--surface-1));background:color-mix(in srgb,var(--c) 8%,var(--surface-1));border-radius:10px;padding:9px 12px 8px;min-width:0}
+.fb1{flex-grow:4}.fb2{--c:#d99a1c}.fb3{--c:#2f9a5c}.fb4{--c:#8a8a80}
+.fbt{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;margin:0 0 7px;color:color-mix(in srgb,var(--c) 72%,var(--text-primary))}
+.fbin{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-start}
+.dbtn{font:inherit;font-size:12.5px;border:1px solid var(--border);border-radius:6px;padding:2px 8px;background:var(--surface-1);color:var(--text-primary);cursor:pointer}.dbtn.empty{color:var(--text-secondary)}
+.cal{position:absolute;z-index:50;background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:8px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:12.5px;width:224px}
+.cal button{font:inherit;border:0;background:none;color:var(--text-primary);cursor:pointer;border-radius:6px;padding:4px 0}.cal button:hover{background:var(--chip)}
+.calh{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}.calh button{width:28px;font-size:15px}.calh b{display:inline-block}.calh b::first-letter{text-transform:uppercase}
+.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;text-align:center}.calg .wd{color:var(--text-secondary);font-size:11px;padding:2px 0}.calg button.on{background:var(--s1);color:#fff;font-weight:600}
+.calc{width:100%;margin-top:4px;color:var(--text-secondary)!important}
 .fgroup{display:flex;flex-direction:column;gap:4px}.fgroup>label{font-size:12px;color:var(--text-secondary)}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
 .chip{border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary);border-radius:14px;padding:2px 10px;cursor:pointer;font-size:13px}
@@ -284,62 +295,72 @@ tr.grp{cursor:pointer}tr.grp:hover{background:var(--chip)}tr.det td{background:v
 #tbl{overflow-x:auto}#tbl th{white-space:normal;position:static}
 @media(max-width:1250px){.thumbs img{height:56px}}
 </style></head><body class="viz-root"><div class="wrap">
-<h1>Creative hooks and bodies — __TITLE__</h1>
+<div class="hdr"><h1><span data-t="Creative hooks and bodies">Creative hooks and bodies</span> — <span id="ttl">__TITLE__</span></h1><span id="langbox"></span></div>
 <div class="sub" id="sub"></div>
 
-<div class="card filters" id="filters">
- <div class="fgroup"><label>Video language</label><div class="chips" id="f-lang"></div></div>
- <div class="fgroup"><label>Video first shown</label><div class="chips" id="f-preset"></div>
-   <div><input type="date" id="f-from"> — <input type="date" id="f-to"></div></div>
- <div class="fgroup"><label>Creative type</label><div class="chips" id="f-kind"></div></div>
- <div class="fgroup" id="fg-us"><label title="Meta gives no reach for the US, only whether the ad was shown there">US (shown or not, no reach data)</label><div class="chips" id="f-us"></div></div>
- <div class="fgroup"><label>Other</label>
-   <label class="muted"><input type="checkbox" id="f-new"> only new content (no localizations or relaunches)</label>
-   <label class="muted"><input type="checkbox" id="f-active"> only videos with active ads</label>
-   <label class="muted"><input type="checkbox" id="f-voice"> only with voice-over</label>
-   <label class="muted">groups of <input type="number" id="f-min" value="1" min="1" style="width:50px"> videos or more</label></div>
+<div class="filters" id="filters">
+ <div class="fb fb1"><div class="fbt" data-t="What · content">What · content</div><div class="fbin">
+  <div class="fgroup"><label data-t="Video language">Video language</label><div class="chips" id="f-lang"></div></div>
+  <div class="fgroup"><label data-t="Creative type">Creative type</label><div class="chips" id="f-kind"></div></div>
+  <div class="fgroup"><label class="muted"><input type="checkbox" id="f-new"> <span data-t="only new content (no localizations or relaunches)">only new content (no localizations or relaunches)</span></label>
+   <label class="muted"><input type="checkbox" id="f-voice"> <span data-t="only with voice-over">only with voice-over</span></label></div></div></div>
+ <div class="fb fb2"><div class="fbt" data-t="When · first shown">When · first shown</div><div class="fbin">
+  <div class="fgroup"><div class="chips" id="f-preset"></div>
+   <div class="dates"><button class="dbtn" id="f-from"></button> — <button class="dbtn" id="f-to"></button></div></div></div></div>
+ <div class="fb fb3"><div class="fbt" data-t="Where · scale">Where · scale</div><div class="fbin">
+  <div class="fgroup" id="fg-us"><label data-t="US (shown or not, no reach data)" data-t-title="Meta gives no reach for the US, only whether the ad was shown there" title="Meta gives no reach for the US, only whether the ad was shown there">US (shown or not, no reach data)</label><div class="chips" id="f-us"></div></div>
+  <div class="fgroup"><label class="muted"><input type="checkbox" id="f-active"> <span data-t="only videos with active ads">only videos with active ads</span></label></div></div></div>
+ <div class="fb fb4"><div class="fbt" data-t="Table|filters">Table</div><div class="fbin">
+  <div class="fgroup"><label class="muted"><span data-t="groups of">groups of</span> <input type="number" id="f-min" value="1" min="1" style="width:50px"> <span data-t="videos or more">videos or more</span></label></div></div></div>
 </div>
 
 <div class="kpis" id="kpis"></div>
 
-<div class="card"><h2>Video breakdown</h2>
+<div class="card"><h2 data-t="Video breakdown">Video breakdown</h2>
   <div class="brow"><div class="bleg"><div class="lgd" id="lg-kind"></div><div class="legend" id="lg-b"></div></div>
    <div class="bmain">
-   <div class="ctl"><label>X axis <select id="bx"></select></label><label>Breakdown <select id="bb"></select></label>
-   <label>Count <select id="bm"><option value="n">videos</option><option value="ads">ads</option><option value="reach">EU reach</option></select></label>
-   <span class="seg" id="bp"><button data-p="0" aria-pressed="false">count</button><button data-p="1" aria-pressed="true">100%</button></span></div>
+   <div class="ctl"><label><span data-t="X axis">X axis</span> <select id="bx"></select></label><label><span data-t="Breakdown">Breakdown</span> <select id="bb"></select></label>
+   <label><span data-t="Count">Count</span> <select id="bm"><option value="n" data-t="videos">videos</option><option value="ads" data-t="ads">ads</option><option value="reach" data-t="EU reach">EU reach</option></select></label>
+   <span class="seg" id="bp"><button data-p="0" aria-pressed="false" data-t="count|pieces">count</button><button data-p="1" aria-pressed="true">100%</button></span></div>
    <svg id="ch-b" width="100%" height="260"></svg></div></div>
   <ul class="notes" id="bnote"></ul></div>
 
 <div class="card">
- <div class="tabs" role="tablist"><button class="tab" role="tab" data-t="hooks" aria-selected="true">Hooks</button><button class="tab" role="tab" data-t="bodies" aria-selected="false">Bodies</button><button class="tab" role="tab" data-t="videos" aria-selected="false">All videos</button></div>
+ <div class="tabs" role="tablist"><button class="tab" role="tab" data-tab="hooks" aria-selected="true" data-t="Hooks">Hooks</button><button class="tab" role="tab" data-tab="bodies" aria-selected="false" data-t="Bodies">Bodies</button><button class="tab" role="tab" data-tab="videos" aria-selected="false" data-t="All videos">All videos</button></div>
  <ul class="notes" id="tabnote"></ul>
  <div id="tbl"></div>
 </div>
 <div class="tip" id="tip"></div>
 </div>
 <script>
+__I18N__
+i18nStatic();
+document.title=__("Hooks and bodies")+" — "+document.getElementById("ttl").textContent;
+// the page has its own language switch only when opened directly; inside the dashboard the language comes with ?lang=
+if(window.top===window){const ls=langSelect();ls.title=__("Interface language");document.getElementById("langbox").append(ls)}
 const D = __DATA__;
 const KINDS = ["новое тело","новый хук на старом теле","перенос хука на другое тело","локализация","перезапуск"];
 const KCOL = ["var(--s1)","var(--s2)","var(--s3)","var(--s4)","var(--s5)"];
 // kinds are data keys shared with other scripts and stay in Russian; KIND_EN / KIND_SHORT are what the page shows
-const KIND_EN = {"новое тело":"New body","новый хук на старом теле":"New hook on an old body","перенос хука на другое тело":"Hook moved to another body",
- "локализация":"Localization","перезапуск":"Relaunch"};
-const KIND_SHORT = {"новое тело":"New body","новый хук на старом теле":"New hook","перенос хука на другое тело":"Hook move",
- "локализация":"Localization","перезапуск":"Relaunch"};
+const KIND_EN = {"новое тело":__("New body"),"новый хук на старом теле":__("New hook on an old body"),"перенос хука на другое тело":__("Hook moved to another body"),
+ "локализация":__("Localization"),"перезапуск":__("Relaunch")};
+const KIND_SHORT = {"новое тело":__("New body"),"новый хук на старом теле":__("New hook"),"перенос хука на другое тело":__("Hook move"),
+ "локализация":__("Localization"),"перезапуск":__("Relaunch")};
 const kl=k=>KIND_EN[k]||k, ks=k=>KIND_SHORT[k]||k;
-const KDESC = {"новое тело":"Gameplay that was not there before","новый хук на старом теле":"Familiar gameplay, new opening",
- "перенос хука на другое тело":"An opening used before, attached to different gameplay","локализация":"The same video in a new language",
- "перезапуск":"The same video in a new file: re-upload, different title or length"};
+const KDESC = {"новое тело":__("Gameplay that was not there before"),"новый хук на старом теле":__("Familiar gameplay, new opening"),
+ "перенос хука на другое тело":__("An opening used before, attached to different gameplay"),"локализация":__("The same video in a new language"),
+ "перезапуск":__("The same video in a new file: re-upload, different title or length")};
 const SNAP = new Date(D.snap), RECENT = D.recent_d;
 // start of the collection window (the app's date_min): charts and captions start from it
-const WIN = D.win||"", WIN_EN = WIN?new Date(WIN).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}):"the start of collection";
-const GEO_EN = D.countries&&D.countries.length?(D.countries.length<=4?D.countries.join(", "):D.countries.length+" countries"):"";
-// "1 video" / "2 videos"
-const pl=(n,w)=>n+" "+w+(n===1?"":"s");
+const WIN = D.win||"", WIN_EN = WIN?new Date(WIN).toLocaleDateString(LANG==="en"?"en-GB":LOCALE,{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).replace(" г.",""):__("the start of collection");
+const GEO_EN = D.countries&&D.countries.length?(D.countries.length<=4?D.countries.join(", "):D.countries.length+" "+_n(D.countries.length,"country","countries")):"";
+// numbers with a fixed number of decimals in the page language (no digit grouping: these are seconds and days)
+const nf=(x,d)=>(+x).toLocaleString(LOCALE,{minimumFractionDigits:d||0,maximumFractionDigits:d==null?1:d,useGrouping:false});
+// group labels come as "Hook 12" / "Body 3"; the word is translated when shown, lookups and sorting use the original
+const glab=s=>s==null?s:String(s).replace(/^Hook /,__("Hook")+" ").replace(/^Body /,__("Body")+" ");
 const V = D.videos;
 const el=(t,a={},...c)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k==="class")e.className=v;else if(k==="text")e.textContent=v;else e.setAttribute(k,v)}for(const x of c)if(x!=null)e.append(x);return e};
-const fmt=n=>n.toLocaleString("en-US");
+const fmt=n=>n.toLocaleString(LOCALE);
 const days=(a,b)=>Math.round((a-b)/864e5);
 // group labels: H1.. (hooks) and B1.. (bodies) by descending number of videos (over all data)
 function labels(key,prefix){const c={};V.forEach(v=>{if(v[key]!=null)c[v[key]]=(c[v[key]]||0)+1});
@@ -348,15 +369,15 @@ const HL=labels("hook","Hook "), BL=labels("body","Body ");
 
 // header: one line + a collapsible "How it is calculated" list
 document.getElementById("sub").replaceChildren(
- el("p",{class:"lead",text:`Snapshot of ${D.snap} · ${pl(V.length,"video")} · ads shown since ${WIN_EN}${GEO_EN?" ("+GEO_EN+")":""}`}),
- el("details",{class:"how",open:""},el("summary",{text:"How it is calculated"}),el("ul",{},...[
-  ["Hook","the start of a video before the shared body. The boundary comes from aligning frames with another video that has the same body."],
-  ["Same hook","the first seconds of the hook match frame for frame."],
-  ["Hook not separated","a video with no repeats has nothing to compare its body with, so its first 3 s count as the hook."],
-  ["First shown","the earliest delivery start date among the ads with this video file. Not the date the creative was made."],
-  ["Run time","how many days the video's ads ran; for active ads, up to the snapshot date."],
-  ["Video language",D.lang_from_video?"from the voice-over and on-screen text; if there is none, from the ad.":"from the ad's languages field for now (language from the video itself is still being computed)."],
-  ["Limitation",`videos stopped before ${WIN_EN} are not in the sample. For early dates "new" may be overstated.`]
+ el("p",{class:"lead",text:`${__("Snapshot of {d}",{d:D.snap})} · ${V.length+" "+_n(V.length,"video","videos")} · ${__("ads shown since {d}",{d:WIN_EN})}${GEO_EN?" ("+GEO_EN+")":""}`}),
+ el("details",{class:"how",open:""},el("summary",{text:__("How it is calculated")}),el("ul",{},...[
+  [__("Hook"),__("the start of a video before the shared body. The boundary comes from aligning frames with another video that has the same body.")],
+  [__("Same hook"),__("the first seconds of the hook match frame for frame.")],
+  [__("Hook not separated"),__("a video with no repeats has nothing to compare its body with, so its first 3 s count as the hook.")],
+  [__("First shown"),__("the earliest delivery start date among the ads with this video file. Not the date the creative was made.")],
+  [__("Run time"),__("how many days the video's ads ran; for active ads, up to the snapshot date.")],
+  [__("Video language"),D.lang_from_video?__("from the voice-over and on-screen text; if there is none, from the ad."):__("from the ad's languages field for now (language from the video itself is still being computed).")],
+  [__("Limitation"),__("videos stopped before {d} are not in the sample. For early dates \"new\" may be overstated.",{d:WIN_EN})]
  ].map(([t,d])=>el("li",{},el("b",{text:t+" — "}),d)))));
 
 // ---- filters
@@ -370,22 +391,40 @@ chips("f-kind",KINDS.map(k=>[k,kl(k)]),st.kind);
 document.querySelectorAll("#f-kind .chip").forEach((b,i)=>b.prepend(el("span",{class:"kindtag",style:`background:${KCOL[i]}`})));
 // US: "US only" means the video ran in the US and in no Tier-1 Europe country
 const usOk=(v,g)=>!g||(g==="in"?v.us_ads>0:g==="out"?v.geo==="eu":v.geo==="us");
-if(D.geo_known)[["","all"],["in","runs in US"],["out","not in US"],["only","US only"]].forEach(([val,lab],i)=>{
+if(D.geo_known)[["",__("all|us")],["in",__("runs in US")],["out",__("not in US")],["only",__("US only")]].forEach(([val,lab],i)=>{
  const b=el("button",{class:"chip","aria-pressed":String(i===0),text:val?`${lab} · ${V.filter(v=>usOk(v,val)).length}`:lab});
  b.onclick=()=>{st.us=val;document.querySelectorAll("#f-us .chip").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));render()};document.getElementById("f-us").append(b)});
 else document.getElementById("fg-us").style.display="none";
 const iso=d=>d.toISOString().slice(0,10);
-[["14 days",14],["30 days",30],["90 days",90],["all",0]].forEach(([lab,n])=>{const b=el("button",{class:"chip","aria-pressed":"false",text:lab});
+[[14+" "+_n(14,"day","days"),14],[30+" "+_n(30,"day","days"),30],[90+" "+_n(90,"day","days"),90],[__("all|period"),0]].forEach(([lab,n])=>{const b=el("button",{class:"chip","aria-pressed":"false",text:lab});
  b.onclick=()=>{document.querySelectorAll("#f-preset .chip").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed","true");
- st.from=n?iso(new Date(SNAP-n*864e5)):"";st.to="";document.getElementById("f-from").value=st.from;document.getElementById("f-to").value="";render()};document.getElementById("f-preset").append(b)});
-document.getElementById("f-from").onchange=e=>{st.from=e.target.value;render()};
-document.getElementById("f-to").onchange=e=>{st.to=e.target.value;render()};
+ st.from=n?iso(new Date(SNAP-n*864e5)):"";st.to="";syncDates();render()};document.getElementById("f-preset").append(b)});
+const dshow=x=>new Date(x+"T00:00:00Z").toLocaleDateString(LANG==="en"?"en-GB":LOCALE,{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).replace(" г.","");
+function syncDates(){[["from",__("from|date")],["to",__("to|date")]].forEach(([k,ph])=>{const b=document.getElementById("f-"+k);b.textContent=st[k]?dshow(st[k]):ph;b.classList.toggle("empty",!st[k])})}
+let calEl=null;
+function closeCal(){if(calEl){calEl.remove();calEl=null}}
+function setDate(k,x){st[k]=x;closeCal();document.querySelectorAll("#f-preset .chip").forEach(c=>c.setAttribute("aria-pressed","false"));syncDates();render()}
+function openCal(btn,k){closeCal();const cur=st[k]||iso(new Date(SNAP));let y=+cur.slice(0,4),m=+cur.slice(5,7)-1;
+ calEl=el("div",{class:"cal"});const r=btn.getBoundingClientRect();calEl.style.left=(r.left+scrollX)+"px";calEl.style.top=(r.bottom+scrollY+4)+"px";
+ const draw=()=>{calEl.textContent="";const pv=el("button",{text:"‹"}),nx=el("button",{text:"›"});
+  pv.onclick=e=>{e.stopPropagation();if(--m<0){m=11;y--}draw()};nx.onclick=e=>{e.stopPropagation();if(++m>11){m=0;y++}draw()};
+  const g=el("div",{class:"calg"});
+  for(let i=0;i<7;i++)g.append(el("span",{class:"wd",text:new Date(Date.UTC(2024,0,1+i)).toLocaleDateString(LOCALE,{weekday:"short",timeZone:"UTC"}).slice(0,2)}));
+  const off=(new Date(Date.UTC(y,m,1)).getUTCDay()+6)%7,n=new Date(Date.UTC(y,m+1,0)).getUTCDate();
+  for(let i=0;i<off;i++)g.append(el("span"));
+  for(let d=1;d<=n;d++){const x=iso(new Date(Date.UTC(y,m,d))),b=el("button",{text:d,class:x===st[k]?"on":""});b.onclick=()=>setDate(k,x);g.append(b)}
+  const clr=el("button",{class:"calc",text:__("clear")});clr.onclick=()=>setDate(k,"");
+  calEl.append(el("div",{class:"calh"},pv,el("b",{text:new Date(Date.UTC(y,m,1)).toLocaleDateString(LOCALE,{month:"long",year:"numeric",timeZone:"UTC"}).replace(" г.","")}),nx),g,clr)};
+ draw();document.body.append(calEl)}
+["from","to"].forEach(k=>{document.getElementById("f-"+k).onclick=e=>{e.stopPropagation();openCal(e.currentTarget,k)}});
+document.addEventListener("click",e=>{if(calEl&&!calEl.contains(e.target))closeCal()});
+syncDates();
 document.getElementById("f-active").onchange=e=>{st.active=e.target.checked;render()};
 document.getElementById("f-new").onchange=e=>{st.onlynew=e.target.checked;render()};
 document.getElementById("f-voice").onchange=e=>{st.voice=e.target.checked;render()};
 if(!D.lang_from_video)document.getElementById("f-voice").parentElement.style.display="none";
 document.getElementById("f-min").oninput=e=>{st.min=+e.target.value||1;render()};
-document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{st.tab=b.dataset.t;document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected",x===b));render()});
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{st.tab=b.dataset.tab;document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected",x===b));render()});
 
 function filtered(){return V.filter(v=>(!st.lang.size||st.lang.has(v.lang||"?"))&&(!st.kind.size||st.kind.has(v.kind))&&(!st.from||v.start>=st.from)&&(!st.to||v.start<=st.to)&&(!st.active||v.active>0)&&(!st.voice||v.voice)&&(!st.onlynew||NEWK.has(v.kind))&&usOk(v,st.us))}
 
@@ -409,52 +448,53 @@ function groups(vs,key){const g=new Map();vs.forEach(v=>{const k=v[key];if(k==nu
    days:m.reduce((a,v)=>a+v.days*v.ads,0)/ads,reach:m.reduce((a,v)=>a+v.reach,0),
    langs:(e=>e.slice(0,4).map(([l,n])=>`${l} ${n}`).join(", ")+(e.length>4?` +${e.length-4}`:""))(Object.entries(lc).sort((a,b)=>b[1]-a[1])),center}})}
 
+const STATUS_T={"iterating now":__("iterating now"),"running, no new videos":__("running, no new videos"),"stopped":__("stopped")};
 function badge(s){const col={"iterating now":"var(--good)","running, no new videos":"var(--warning)","stopped":"var(--critical)"}[s];
- const ic={"iterating now":"▲ ","running, no new videos":"■ ","stopped":"✕ "}[s];return el("span",{class:"badge"},el("i",{style:`background:${col}`}),ic+s)}
+ const ic={"iterating now":"▲ ","running, no new videos":"■ ","stopped":"✕ "}[s];return el("span",{class:"badge"},el("i",{style:`background:${col}`}),ic+STATUS_T[s])}
 function imgs(srcs){const d=el("span",{class:"thumbs"});srcs.forEach(s=>d.append(el("img",{src:s,loading:"lazy",alt:""})));return d}
 function link(v){return el("a",{href:"https://www.facebook.com/ads/library/?id="+v.ad,target:"_blank",text:"…"+v.ad.slice(-5)})}
 
 function videoCard(v){const k=KINDS.indexOf(v.kind);
- return el("div",{class:"vitem"},imgs([v.th[0],v.th_body]),el("div",{},link(v),` · first shown ${v.start}`,el("br"),
-  `video ${v.lang||"?"} · ad ${v.ad_lang}`+(v.voice===false?" · no voice-over":""),el("br"),
-  v.hook==null?"no hook":(v.hook_known?`${HL[v.hook]}, ${v.hook_s} s`:`${HL[v.hook]}, not separated`),` · ${BL[v.body]}`,el("br"),
+ return el("div",{class:"vitem"},imgs([v.th[0],v.th_body]),el("div",{},link(v)," · "+__("first shown {d}",{d:v.start}),el("br"),
+  __("video {a} · ad {b}",{a:v.lang||"?",b:v.ad_lang})+(v.voice===false?" · "+__("no voice-over"):""),el("br"),
+  v.hook==null?__("no hook"):glab(HL[v.hook])+", "+(v.hook_known?__("{n} s",{n:nf(v.hook_s)}):__("not separated"))," · "+glab(BL[v.body]),el("br"),
   el("span",{class:"kindtag",style:`background:${KCOL[k]}`}),kl(v.kind),el("br"),
-  el("span",{class:"muted",text:`${pl(v.ads,"ad")}, ${v.active} active, run time ${v.days} d`})))}
+  el("span",{class:"muted",text:__("{ads}, {a} active, run time {d}",{ads:v.ads+" "+_n(v.ads,"ad","ads"),a:v.active,d:__("{n} d",{n:nf(v.days)})})})))}
 
 const COLS={
- hooks:[["","hook frames",g=>g.id==="none"?el("span",{class:"muted",text:"body from the first frame"}):imgs(g.center.th)],
-  ["label","hook",g=>g.id==="none"?"no hook":HL[g.id]+(g.sep?"":" (not separated)")],
-  ["videos","videos",g=>g.videos,1],["bodies","distinct bodies",g=>g.bodies,1],["langs","languages",g=>g.langs],
-  ["first","first shown",g=>g.first],["last","latest video first shown",g=>g.last],["active","active ads",g=>g.active,1],
-  ["status","status",g=>badge(g.status)],["hook_s","hook length, s",g=>g.hook_s==null?"—":g.hook_s.toFixed(1),1],
-  ["us","in US, ads",g=>g.us?`${g.us} of ${g.ads}`:"—",1],["days","run time, d",g=>g.days.toFixed(0),1],["reach","EU reach",g=>fmt(g.reach),1]],
- bodies:[["","body frame",g=>imgs([g.center.th_body])],["label","body",g=>BL[g.id]],
-  ["videos","videos",g=>g.videos,1],["hooks","distinct hooks",g=>g.hooks,1],["newhooks",`new hooks in ${RECENT} d`,g=>g.newhooks,1],
-  ["nohook","videos with no hook",g=>g.nohook,1],["langs","languages",g=>g.langs],["first","first shown",g=>g.first],["last","latest video first shown",g=>g.last],
-  ["active","active ads",g=>g.active,1],["status","status",g=>badge(g.status)],["us","in US, ads",g=>g.us?`${g.us} of ${g.ads}`:"—",1],["days","run time, d",g=>g.days.toFixed(0),1],["reach","EU reach",g=>fmt(g.reach),1]],
- videos:[["","hook · body",v=>imgs([v.th[0],v.th_body])],["ad","video",v=>link(v)],["start","first shown",v=>v.start],["lang","video language",v=>v.lang||"?"],
-  ["ad_lang","ad language",v=>v.ad_lang],["hook","hook",v=>v.hook==null?"—":HL[v.hook]],["hook_s","hook length, s",v=>v.hook==null?"—":v.hook_known?v.hook_s:"not separated",1],
-  ["body","body",v=>BL[v.body]],["kind","creative type",v=>{const k=KINDS.indexOf(v.kind);return el("span",{},el("span",{class:"kindtag",style:`background:${KCOL[k]}`}),kl(v.kind))}],
-  ["geo","US",v=>v.geo==null?"?":v.geo==="eu"?"no":v.geo==="us"?"US only":`yes · ${v.us_ads} of ${v.ads}`],
-  ["active","active ads",v=>v.active,1],["days","run time, d",v=>v.days,1],["reach","EU reach",v=>fmt(v.reach),1]]};
+ hooks:[["",__("hook frames"),g=>g.id==="none"?el("span",{class:"muted",text:__("body from the first frame")}):imgs(g.center.th)],
+  ["label",__("hook"),g=>g.id==="none"?__("no hook"):glab(HL[g.id])+(g.sep?"":" ("+__("not separated")+")")],
+  ["videos",__("videos"),g=>g.videos,1],["bodies",__("distinct bodies"),g=>g.bodies,1],["langs",__("languages"),g=>g.langs],
+  ["first",__("first shown"),g=>g.first],["last",__("latest video first shown"),g=>g.last],["active",__("active ads"),g=>g.active,1],
+  ["status",__("status"),g=>badge(g.status)],["hook_s",__("hook length, s"),g=>g.hook_s==null?"—":nf(g.hook_s,1),1],
+  ["us",__("in US, ads"),g=>g.us?__("{a} of {b}",{a:g.us,b:g.ads}):"—",1],["days",__("run time, d"),g=>nf(g.days,0),1],["reach",__("EU reach"),g=>fmt(g.reach),1]],
+ bodies:[["",__("body frame"),g=>imgs([g.center.th_body])],["label",__("body"),g=>glab(BL[g.id])],
+  ["videos",__("videos"),g=>g.videos,1],["hooks",__("distinct hooks"),g=>g.hooks,1],["newhooks",__("new hooks in {n} d",{n:RECENT}),g=>g.newhooks,1],
+  ["nohook",__("videos with no hook"),g=>g.nohook,1],["langs",__("languages"),g=>g.langs],["first",__("first shown"),g=>g.first],["last",__("latest video first shown"),g=>g.last],
+  ["active",__("active ads"),g=>g.active,1],["status",__("status"),g=>badge(g.status)],["us",__("in US, ads"),g=>g.us?__("{a} of {b}",{a:g.us,b:g.ads}):"—",1],["days",__("run time, d"),g=>nf(g.days,0),1],["reach",__("EU reach"),g=>fmt(g.reach),1]],
+ videos:[["",__("hook · body"),v=>imgs([v.th[0],v.th_body])],["ad",__("video"),v=>link(v)],["start",__("first shown"),v=>v.start],["lang",__("video language"),v=>v.lang||"?"],
+  ["ad_lang",__("ad language"),v=>v.ad_lang],["hook",__("hook"),v=>v.hook==null?"—":glab(HL[v.hook])],["hook_s",__("hook length, s"),v=>v.hook==null?"—":v.hook_known?nf(v.hook_s):__("not separated"),1],
+  ["body",__("body"),v=>glab(BL[v.body])],["kind",__("creative type"),v=>{const k=KINDS.indexOf(v.kind);return el("span",{},el("span",{class:"kindtag",style:`background:${KCOL[k]}`}),kl(v.kind))}],
+  ["geo",__("US"),v=>v.geo==null?"?":v.geo==="eu"?__("no|us"):v.geo==="us"?__("US only"):__("yes · {a} of {b}",{a:v.us_ads,b:v.ads})],
+  ["active",__("active ads"),v=>v.active,1],["days",__("run time, d"),v=>nf(v.days),1],["reach",__("EU reach"),v=>fmt(v.reach),1]]};
 for(const k in COLS)COLS[k]=COLS[k].filter(c=>(c[0]!=="us"||D.us_col)&&(c[0]!=="geo"||D.geo_known));
-const ALLROWS="first shown, latest video first shown, active ads and status use all videos of the group, even if some are hidden by the filters. The other columns use the filtered videos.";
+const ALLROWS=__("first shown, latest video first shown, active ads and status use all videos of the group, even if some are hidden by the filters. The other columns use the filtered videos.");
 const NOTES={
- hooks:[["Row","one hook and all videos that start with it. Click a row to open the list of videos."],
-  ["No hook","videos that start straight with the body."],
-  ["Distinct bodies","how many different bodies this hook is attached to."],
-  ["Status",`▲ iterating now: a new video with this hook came out in the last ${RECENT} days; ■ running, no new videos: ads are live, no new videos; ✕ stopped: all ads are stopped.`],
-  ["All videos of the group",ALLROWS]],
- bodies:[["Row","one body: gameplay that repeats in different videos after the hook (at least 60% matches frame for frame). A video with no repeats is a body of its own. Click a row to open the list of videos."],
-  ["Distinct hooks","how many different openings are attached to this body."],
-  [`New hooks in ${RECENT} d`,`how many of them first appeared in the last ${RECENT} days.`],
-  ["Videos with no hook","videos with this body that start straight with it."],
-  ["Status","same as for hooks: iterating now / running, no new videos / stopped."],
-  ["All videos of the group",ALLROWS]],
- videos:[["Row","one video (video file) that passes the filters. Click a column header to sort."],
-  ["Hook · body","the first frame of the hook and a frame of the body."],
-  ["Creative type","the type of the video when it was first shown, as in the breakdown legend."],
-  ["US","whether the video's ads ran in the US: \"yes · 3 of 5\" means three ads out of five; \"US only\" means it ran in the US and in no Tier-1 Europe country. Meta gives no reach for the US, so for these videos look at the number of ads and run time. Campaigns that run only in the US with no delivery in Europe are not visible in the library."]]};
+ hooks:[[__("Row"),__("one hook and all videos that start with it. Click a row to open the list of videos.")],
+  [__("No hook"),__("videos that start straight with the body.")],
+  [__("Distinct bodies"),__("how many different bodies this hook is attached to.")],
+  [__("Status"),__("▲ iterating now: a new video with this hook came out in the last {n} days; ■ running, no new videos: ads are live, no new videos; ✕ stopped: all ads are stopped.",{n:RECENT})],
+  [__("All videos of the group"),ALLROWS]],
+ bodies:[[__("Row"),__("one body: gameplay that repeats in different videos after the hook (at least 60% matches frame for frame). A video with no repeats is a body of its own. Click a row to open the list of videos.")],
+  [__("Distinct hooks"),__("how many different openings are attached to this body.")],
+  [__("New hooks in {n} d",{n:RECENT}),__("how many of them first appeared in the last {n} days.",{n:RECENT})],
+  [__("Videos with no hook"),__("videos with this body that start straight with it.")],
+  [__("Status"),__("same as for hooks: iterating now / running, no new videos / stopped.")],
+  [__("All videos of the group"),ALLROWS]],
+ videos:[[__("Row"),__("one video (video file) that passes the filters. Click a column header to sort.")],
+  [__("Hook · body"),__("the first frame of the hook and a frame of the body.")],
+  [__("Creative type"),__("the type of the video when it was first shown, as in the breakdown legend.")],
+  [__("US"),__("whether the video's ads ran in the US: \"yes · 3 of 5\" means three ads out of five; \"US only\" means it ran in the US and in no Tier-1 Europe country. Meta gives no reach for the US, so for these videos look at the number of ads and run time. Campaigns that run only in the US with no delivery in Europe are not visible in the library.")]]};
 const notes=items=>items.map(([t,d])=>el("li",{},el("b",{text:t+" — "}),d));
 
 function sortKey(row,k){const v=row[k];return k==="label"?(row.id==="none"?1e9:+String(HL[row.id]||BL[row.id]||"").replace(/\D/g,"")):k==="status"?["iterating now","running, no new videos","stopped"].indexOf(v):v}
@@ -478,13 +518,13 @@ function bars(svg,cats,series,colors,titleOf,o={}){svg.replaceChildren();const W
  const names=o.names||KINDS,raw=series;const tot=cats.map((_,i)=>raw.reduce((a,sr)=>a+sr[i],0));
  if(o.pct)series=raw.map(sr=>sr.map((v,i)=>tot[i]?v/tot[i]*100:0));
  const top=o.pct?100:Math.max(1,...tot);const step=o.pct?25:niceStep(top),mx=o.pct?100:Math.ceil(top/step)*step;const y=v=>T+(H-T-B)*(1-v/mx);
- const tick=v=>o.pct?v+"%":v>=1e6?(v/1e6).toFixed(v%1e6?1:0)+"M":v>=1e4?Math.round(v/1e3)+"K":Math.round(v);
+ const tick=v=>o.pct?v+"%":v>=1e6?__("{n}M",{n:nf(v/1e6,v%1e6?1:0)}):v>=1e4?__("{n}K",{n:Math.round(v/1e3)}):Math.round(v);
  for(let v=0;v<=mx;v+=step){const k=v;svg.append(s("line",{x1:L,x2:Math.min(W-R,L+Math.min((W-L-R)/cats.length,o.wide?96:60)*cats.length),y1:y(v),y2:y(v),stroke:k?"var(--grid)":"var(--axis)"}));const tx=s("text",{x:L-4,y:y(v)+4,"text-anchor":"end"});tx.textContent=tick(v);svg.append(tx)}
  const bw=Math.min((W-L-R)/cats.length,o.wide?96:60),w=Math.max(2,Math.min(o.wide?56:28,bw-4));
  cats.forEach((c,i)=>{const x=L+bw*i+(bw-w)/2;let acc=0;series.forEach((sr,j)=>{if(!sr[i])return;const h=y(acc)-y(acc+sr[i]);
    svg.append(s("rect",{x,y:y(acc+sr[i])+1,width:w,height:Math.max(0,h-2),rx:j===series.length-1||!series.slice(j+1).some(q=>q[i])?3:0,fill:colors[j]}));acc+=sr[i]});
-  const hit=s("rect",{x:L+bw*i,y:T,width:bw,height:H-T-B,fill:"transparent"});hit.onmousemove=e=>showTip(e,titleOf(i),raw.map((sr,j)=>[colors[j],raw.length>1?names[j]:(o.unit||"videos"),
-   fmt(sr[i])+(raw.length>1&&tot[i]?` · ${Math.round(sr[i]/tot[i]*100)}%`:"")]).filter((r,j)=>raw.length===1||raw[j][i]).reverse().concat(raw.length>1?[[null,"total",fmt(tot[i])]]:[]));hit.onmouseleave=hideTip;svg.append(hit);
+  const hit=s("rect",{x:L+bw*i,y:T,width:bw,height:H-T-B,fill:"transparent"});hit.onmousemove=e=>showTip(e,titleOf(i),raw.map((sr,j)=>[colors[j],raw.length>1?names[j]:(o.unit||__("videos")),
+   fmt(sr[i])+(raw.length>1&&tot[i]?` · ${Math.round(sr[i]/tot[i]*100)}%`:"")]).filter((r,j)=>raw.length===1||raw[j][i]).reverse().concat(raw.length>1?[[null,__("total"),fmt(tot[i])]]:[]));hit.onmouseleave=hideTip;svg.append(hit);
   if(o.pct&&tot[i]){const tn=s("text",{x:L+bw*i+bw/2,y:T-6,"text-anchor":"middle"});tn.textContent=fmt(tot[i]);svg.append(tn)}
   if(cats.length<=16||i%Math.ceil(cats.length/12)===0){const tx=s("text",{x:L+bw*i+bw/2,y:H-B+14,"text-anchor":"middle"});tx.textContent=c;svg.append(tx)}})}
 
@@ -494,7 +534,7 @@ const CAT=["var(--s1)","var(--s2)","var(--s3)","var(--s4)","var(--s5)","var(--s6
 const LANG_ORDER=Object.entries(V.reduce((a,v)=>(a[v.lang||"?"]=(a[v.lang||"?"]||0)+1,a),{})).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
 const MONTHS=[...new Set(V.map(v=>v.start.slice(0,7)))].sort();
 
-const MON_EN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const MON_EN=__("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec").split(" ");
 const monLab=m=>MON_EN[+m.slice(5)-1]+" "+m.slice(2,4);
 // calendar month live: a video counts in every month in which at least one of its ads ran
 // (from the first day shown to the stop; for active ads, up to the snapshot date)
@@ -503,18 +543,18 @@ function monthsOf(a,b){const out=[];let y=+a.slice(0,4),m=+a.slice(5,7);const ye
 const ivMonths=iv=>monthsOf(WIN&&iv[0]<WIN?WIN:iv[0],iv[1]||D.snap);
 const CALM=[...new Set(V.flatMap(v=>v.iv.flatMap(ivMonths)))].sort();
 const DIMS={
- cal:{name:"calendar month (live)",order:CALM,lab:monLab,xonly:true,
+ cal:{name:__("calendar month (live)"),order:CALM,lab:monLab,xonly:true,
   multi:(v,m)=>{const c={};v.iv.forEach(iv=>ivMonths(iv).forEach(mo=>c[mo]=(c[mo]||0)+1));return Object.entries(c).map(([mo,n])=>[mo,m==="ads"?n:1])}},
- all:{name:"all videos",f:()=>"all videos",order:["all videos"],xonly:true},
- month:{name:"month first shown",f:v=>v.start.slice(0,7),order:MONTHS,lab:monLab,ord:true,seriesonly:true},
- lang:{name:"video language",f:v=>v.lang||"?",order:LANG_ORDER,lab:c=>c==="?"?"not detected":c},
- kind:{name:"creative type (5 types)",f:v=>v.kind,order:KINDS,colors:KCOL,lab:ks},
- status:{name:"ads now",f:v=>v.active>0?"has active ads":"all stopped",order:["has active ads","all stopped"]},
- voice:{name:"voice-over",f:v=>v.voice?"with voice-over":"no voice-over",order:["with voice-over","no voice-over"],needLang:true}};
+ all:{name:__("all videos"),f:()=>"all videos",order:["all videos"],lab:()=>__("all videos"),xonly:true},
+ month:{name:__("month first shown"),f:v=>v.start.slice(0,7),order:MONTHS,lab:monLab,ord:true,seriesonly:true},
+ lang:{name:__("video language"),f:v=>v.lang||"?",order:LANG_ORDER,lab:c=>c==="?"?__("not detected"):c},
+ kind:{name:__("creative type (5 types)"),f:v=>v.kind,order:KINDS,colors:KCOL,lab:ks},
+ status:{name:__("ads now"),f:v=>v.active>0?"has active ads":"all stopped",order:["has active ads","all stopped"],lab:c=>c==="all stopped"?__("all stopped"):__("has active ads")},
+ voice:{name:__("voice-over"),f:v=>v.voice?"with voice-over":"no voice-over",order:["with voice-over","no voice-over"],lab:c=>c==="no voice-over"?__("no voice-over"):__("with voice-over"),needLang:true}};
 const bst={x:"cal",b:"kind",m:"n",pct:true};
 function dimCats(d,asSeries){const D_=DIMS[d];let ord=D_.order.slice(),fold=null;
- if(asSeries&&ord.length>8){if(D_.ord){fold="earlier";const keep=ord.slice(-7);const old=new Set(ord.slice(0,-7));return {cats:[fold,...keep],map:v=>old.has(D_.f(v))?fold:D_.f(v),lab:c=>c===fold?"earlier":(D_.lab||String)(c),colors:["var(--other)",...CAT.slice(0,7)]}}
-  fold="other";const keep=new Set(ord.slice(0,7));const lab=c=>c===fold?fold:(D_.lab||String)(c);
+ if(asSeries&&ord.length>8){if(D_.ord){fold="earlier";const keep=ord.slice(-7);const old=new Set(ord.slice(0,-7));return {cats:[fold,...keep],map:v=>old.has(D_.f(v))?fold:D_.f(v),lab:c=>c===fold?__("earlier"):(D_.lab||String)(c),colors:["var(--other)",...CAT.slice(0,7)]}}
+  fold="other";const keep=new Set(ord.slice(0,7));const lab=c=>c===fold?__("other"):(D_.lab||String)(c);
   return {cats:[...ord.slice(0,7),fold],map:v=>keep.has(D_.f(v))?D_.f(v):fold,lab,colors:[...ord.slice(0,7).map((c,i)=>c==="?"?"#dcdcdc":CAT[i]),"var(--other)"]}}
  // months also get distinct colors (like categories) so neighboring months are easy to tell apart
  const colors=D_.colors||ord.map((c,i)=>c==="?"?"#dcdcdc":CAT[i%8]);
@@ -540,12 +580,12 @@ function breakdown(vs){const XD=DIMS[bst.x],B=dimCats(bst.b,true);
  const lb=document.getElementById("lg-b");lb.style.display=isKind?"none":"";
  lb.replaceChildren(...used.map(([c,j])=>el("span",{},el("i",{style:`background:${B.colors[j]}`}),B.lab(c))));
  document.getElementById("bnote").replaceChildren(...notes([
-  ...(XD.multi?[["Calendar month",`a video counts in every month in which at least one of its ads ran. The chart starts at ${WIN_EN}: the sample only has ads shown since that date. The last month runs to ${D.snap}.`]]:[]),
-  ...(bst.pct?[["100%","shares within a bar; the number above a bar is its total."]]:[]),
-  ...(bst.b==="lang"||bst.x==="lang"?[["Other","languages outside the top seven."]]:[]),
-  ["Tip","hover over a bar to see values and shares."+(isKind?" Click a type in the legend to filter by it.":"")]]));
+  ...(XD.multi?[[__("Calendar month"),__("a video counts in every month in which at least one of its ads ran. The chart starts at {d}: the sample only has ads shown since that date. The last month runs to {snap}.",{d:WIN_EN,snap:D.snap})]]:[]),
+  ...(bst.pct?[["100%",__("shares within a bar; the number above a bar is its total.")]]:[]),
+  ...(bst.b==="lang"||bst.x==="lang"?[[__("Other|languages"),__("languages outside the top seven.")]]:[]),
+  [__("Tip"),__("hover over a bar to see values and shares.")+(isKind?" "+__("Click a type in the legend to filter by it."):"")]]));
  bars(document.getElementById("ch-b"),xs.map(X.lab),ser,cols,i=>`${DIMS[bst.x].name}: ${X.lab(xs[i])}`,
-  {names,pct:bst.pct,unit:{n:"videos",ads:"ads",reach:"EU reach"}[bst.m],wide:true})}
+  {names,pct:bst.pct,unit:{n:__("videos"),ads:__("ads"),reach:__("EU reach")}[bst.m],wide:true})}
 
 function syncKind(){document.querySelectorAll("#f-kind .chip").forEach((b,i)=>b.setAttribute("aria-pressed",st.kind.has(KINDS[i])));
  document.querySelectorAll("#lg-kind .lgd-item").forEach((b,i)=>b.setAttribute("aria-pressed",st.kind.has(KINDS[i])))}
@@ -553,11 +593,11 @@ function render(){syncKind();const vs=filtered();
  // KPI
  const hk=groups(vs,"hook").filter(g=>g.id!=="none"),bd=groups(vs,"body");const known=vs.filter(v=>v.hook_known&&v.hook_s>0);
  const recent=vs.filter(v=>days(SNAP,new Date(v.start))<=RECENT);
- const k=[[fmt(vs.length),"videos"],[fmt(hk.length),"distinct hooks"],[fmt(bd.length),"distinct bodies"],
-  [known.length?(known.reduce((a,v)=>a+v.hook_s,0)/known.length).toFixed(1)+" s":"—","average hook length"],
-  [vs.length?(vs.reduce((a,v)=>a+v.days*v.ads,0)/Math.max(1,vs.reduce((a,v)=>a+v.ads,0))).toFixed(0)+" d":"—","average ad run time"],
-  [fmt(recent.length),`new videos (files) in ${RECENT} d`],[fmt(recent.filter(v=>NEWK.has(v.kind)).length),`of them: new content`],[fmt(recent.filter(v=>v.kind==="новый хук на старом теле").length),`of them: new hook on an old body`],
-  [fmt(recent.filter(v=>v.kind==="новое тело").length),`of them: new body`]];
+ const k=[[fmt(vs.length),__("videos")],[fmt(hk.length),__("distinct hooks")],[fmt(bd.length),__("distinct bodies")],
+  [known.length?__("{n} s",{n:nf(known.reduce((a,v)=>a+v.hook_s,0)/known.length,1)}):"—",__("average hook length")],
+  [vs.length?__("{n} d",{n:nf(vs.reduce((a,v)=>a+v.days*v.ads,0)/Math.max(1,vs.reduce((a,v)=>a+v.ads,0)),0)}):"—",__("average ad run time")],
+  [fmt(recent.length),__("new videos (files) in {n} d",{n:RECENT})],[fmt(recent.filter(v=>NEWK.has(v.kind)).length),__("of them: new content")],[fmt(recent.filter(v=>v.kind==="новый хук на старом теле").length),__("of them: new hook on an old body")],
+  [fmt(recent.filter(v=>v.kind==="новое тело").length),__("of them: new body")]];
  document.getElementById("kpis").replaceChildren(...k.map(([v,l])=>el("div",{class:"kpi"},el("div",{class:"v",text:v}),el("div",{class:"l",text:l}))));
  breakdown(vs);
  // table
@@ -567,12 +607,12 @@ function render(){syncKind();const vs=filtered();
  else node=table(vs.slice(),COLS.videos,"videos",false);
  document.getElementById("tbl").replaceChildren(node)}
 // legend: two columns, items are clickable and work as the creative type filter
-function legendItem(i){const kd=KINDS[i];const b=el("button",{class:"lgd-item","aria-pressed":"false",title:"Show only this type"},
+function legendItem(i){const kd=KINDS[i];const b=el("button",{class:"lgd-item","aria-pressed":"false",title:__("Show only this type")},
   el("i",{class:"sw",style:`background:${KCOL[i]}`}),el("div",{},el("b",{text:kl(kd)}),el("span",{text:KDESC[kd]})));
  b.onclick=()=>{st.kind.has(kd)?st.kind.delete(kd):st.kind.add(kd);render()};return b}
 document.getElementById("lg-kind").append(
- el("div",{class:"lgd-col"},el("h3",{text:"New content"}),...[0,1,2].map(legendItem)),
- el("div",{class:"lgd-col"},el("h3",{text:"Same content, new file"}),...[3,4].map(legendItem)));
+ el("div",{class:"lgd-col"},el("h3",{text:__("New content")}),...[0,1,2].map(legendItem)),
+ el("div",{class:"lgd-col"},el("h3",{text:__("Same content, new file")}),...[3,4].map(legendItem)));
 initBreakdown();addEventListener("resize",render);render();
 </script></body></html>
 """
@@ -580,7 +620,7 @@ initBreakdown();addEventListener("resize",render);render();
 
 def write_html(D, out, title):
     data = json.dumps(D, ensure_ascii=False, default=str).replace("</", "<\\/")
-    open(out, "w").write(PAGE.replace("__TITLE__", title).replace("__DATA__", data))
+    open(out, "w").write(PAGE.replace("__I18N__", i18n.snippet("hooks")).replace("__TITLE__", title).replace("__DATA__", data))
 
 
 if __name__ == "__main__":

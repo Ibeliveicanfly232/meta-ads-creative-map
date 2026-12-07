@@ -52,7 +52,7 @@ It runs locally or on a VPS without a GPU. On an Apple Silicon Mac the models us
 
 `run.py` runs all steps with one command. Games are described in `projects.toml`.
 
-The dashboard interface is in English. Console output of the pipeline scripts and most code comments are still in Russian, and so are two side reports (`history_report.py`, `project_report.py`).
+The dashboard interface is in English, with a language switch for Russian and Spanish (texts in `i18n/*.json`, see `i18n.py`; `i18n_check.py` reports missing entries). Console output of the pipeline scripts and most code comments are still in Russian, and so are two side reports (`history_report.py`, `project_report.py`).
 
 ## What the data can and cannot tell
 
