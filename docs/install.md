@@ -161,7 +161,7 @@ Report files:
 
 Open reports through the server, not by double-clicking the file: frames are loaded by relative paths from `data/frames/`.
 
-The scripts' console output and the report interface are currently in Russian.
+The dashboard interface is in English; the scripts' console output is still in Russian.
 
 ## VPS setup
 

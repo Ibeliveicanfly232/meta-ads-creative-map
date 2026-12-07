@@ -9,7 +9,7 @@ The pipeline downloads a game's videos, splits each one into a hook (the opening
 - how much new material ships each week;
 - which bodies live longest and collect the most reach.
 
-Example: Whiteout Survival on iOS, ads shown since August 2026. Each row is a body, each dot is a video, the dot size is EU reach, colours are the type of the new video.
+Example: Whiteout Survival on iOS, ads shown since August 2026. Each lane is a body and each dot is a video: dot size is EU reach, colour is the creative type. Body 1 is expanded: the original video, four new hooks attached to it later, and one hook moved in from another body. The card on the right is one of those new hooks.
 
 ![Creative map: bodies as rows, videos as dots on a timeline](docs/img/map.png)
 
@@ -52,7 +52,7 @@ It runs locally or on a VPS without a GPU. On an Apple Silicon Mac the models us
 
 `run.py` runs all steps with one command. Games are described in `projects.toml`.
 
-The scripts' console output, code comments and the report interface are currently in Russian; an English interface is planned.
+The dashboard interface is in English. Console output of the pipeline scripts and most code comments are still in Russian, and so are two side reports (`history_report.py`, `project_report.py`).
 
 ## What the data can and cannot tell
 
