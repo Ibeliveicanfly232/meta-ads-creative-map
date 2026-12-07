@@ -13,9 +13,9 @@ Example: Whiteout Survival on iOS, ads shown since August 2026. Each lane is a b
 
 ![Creative map: bodies as rows, videos as dots on a timeline](docs/img/map.png)
 
-Bodies ranked by pace (EU reach per day in rotation), with ads, languages, hooks and status:
+What's growing: videos launched in the last 7, 14 or 30 days, new videos by day with their creative types, and how the largest new videos build reach. The reach curves are modeled until a week of daily snapshots has accumulated, and the tab says so:
 
-![Scale tab: bodies ranked by reach per day](docs/img/scale.png)
+![What's growing tab: new videos by day and reach build-up](docs/img/grow.png)
 
 Several games side by side: new videos per period by type, launches per week, reach of new videos:
 
