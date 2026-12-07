@@ -211,13 +211,31 @@ On a server you can delete video files after processing. Frames and analytics st
 
 ### 4. Daily run
 
-An example line for `crontab -e`, running every day at 04:00:
+`daily_update.py` updates every project that already has a dashboard: it runs the steps of `run.py` one by one, so a failure is pinned to a step, and writes the day's status to `data/reports/update_status.js`. The dashboards show that status in small print under the header ("daily update 8 Dec 09:23: ok · +212 ads · +14 videos · 23 min"), and the full output goes to `data/logs/daily_<date>.log`.
 
-```cron
-0 4 * * * cd /opt/creative-intel && .venv/bin/python run.py --app mygame --platform ios --drop-videos >> data/run.log 2>&1
+```bash
+.venv/bin/python daily_update.py --dry-run
 ```
 
-A Meta token lives for about 60 days. When it expires, the `collect` step starts failing with an access error and the token has to be extended, see [meta-token.md](meta-token.md).
+```bash
+.venv/bin/python daily_update.py --only mygame_ios --no-publish
+```
+
+```bash
+.venv/bin/python daily_update.py --status
+```
+
+An example line for `crontab -e`, running every day at 09:00:
+
+```cron
+0 9 * * * cd /opt/creative-intel && .venv/bin/python daily_update.py >> data/logs/cron.log 2>&1
+```
+
+On macOS use a launchd agent with `StartCalendarInterval` instead of cron; a job missed while the computer slept runs when it wakes up.
+
+If the pipeline runs on your own computer and the reports are served from a server, copy `deploy/site.env.example` to `deploy/site.env` and fill it in: after each update `deploy/publish_from_mac.sh` sends the reports and only the frames they reference, never the videos.
+
+A Meta token lives for about 60 days. When it expires, the `collect` step fails, the status line says so and the other projects are skipped; extend the token, see [meta-token.md](meta-token.md).
 
 ### 5. Access to reports
 

@@ -23,3 +23,4 @@ cache/
 *.onnx
 *.duckdb.wal
 !docs/img/*.png
+deploy/site.env

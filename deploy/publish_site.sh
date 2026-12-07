@@ -7,7 +7,7 @@ SRC=${SRC:-$(cd "$(dirname "$0")/.." && pwd)/data}
 DST=${DST:-/var/www/intel}
 mkdir -p "$DST/reports" "$DST/frames"
 rsync -a --delete --link-dest="$SRC/frames/" "$SRC/frames/" "$DST/frames/"
-rsync -a --delete --include='board_*.html' --include='boards.js' --include='hooks_*.html' --include='history_*.html' --exclude='*' "$SRC/reports/" "$DST/reports/"
+rsync -a --delete --include='board_*.html' --include='boards.js' --include='update_status.js' --include='hooks_*.html' --include='history_*.html' --exclude='*' "$SRC/reports/" "$DST/reports/"
 # The index page opens the last viewed dashboard (board_report.py stores it in localStorage), otherwise the first one.
 START=$(cd "$DST/reports" && ls board_*.html 2>/dev/null | head -1)
 cat > "$DST/index.html" <<HTML

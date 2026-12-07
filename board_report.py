@@ -74,7 +74,7 @@ a{color:var(--s1)}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 8px;border-bottom:1px solid var(--grid);text-align:left;vertical-align:middle}
 th{font-size:12px;color:var(--text-secondary);font-weight:600;white-space:nowrap;cursor:pointer;position:sticky;top:46px;background:var(--surface-1);z-index:5}
 th.on:after{content:" ↓"}th.on.up:after{content:" ↑"}
-.tab{white-space:nowrap}.upd{display:flex;flex-wrap:wrap;gap:4px 18px;padding:5px 20px;font-size:12px;color:var(--text-secondary);background:var(--chip);border-bottom:1px solid var(--border)}.upd b{color:var(--text-primary);font-weight:600}
+.tab{white-space:nowrap}.upd{display:flex;flex-wrap:wrap;gap:4px 18px;padding:5px 20px;font-size:12px;color:var(--text-secondary);background:var(--chip);border-bottom:1px solid var(--border)}.upd .ust{margin-left:auto;font-size:11px;opacity:.85}.upd .ust.bad{color:#c0392b;opacity:1}.upd b{color:var(--text-primary);font-weight:600}
 .fg[hidden]{display:none}.geof{white-space:nowrap;font-size:12px;color:var(--text-secondary)}.geof select{font:inherit;font-size:12px;padding:2px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface-1);color:var(--text-primary)}
 .model{border:1px dashed var(--warning);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:13px;max-width:1000px}.model b{color:var(--warning)}
 .two{display:grid;grid-template-columns:minmax(300px,2fr) 3fr;gap:12px;margin:0 0 12px}@media(max-width:900px){.two{grid-template-columns:1fr}}
@@ -114,6 +114,7 @@ table.cmp th{position:static;white-space:nowrap}table.cmp td{white-space:nowrap}
 <div id="p-geo" class="wrap" hidden></div>
 <div id="p-cmp" class="wrap" hidden></div>
 <div class="tip" id="tip"></div><div class="det" id="det"></div>
+<script src="update_status.js"></script>
 <script src="boards.js"></script>
 <script>
 const D=__DATA__,WIN="__WIN__",C=__GEO__;
@@ -514,6 +515,12 @@ const HASRC=V.some(v=>v.rc);
   $("upd").append(it("Data updated ",dd(dn(U.last))),it("previous collection ",U.prev?dd(dn(U.prev)):"—"),it("new ads in the database ","+"+fmt(U.added)),
    it(`of them launched after ${dd(dn(U.prev))}: `,fmt(U.launched)+` (videos: ${nv})`),it("stopped since last collection ",fmt(U.stopped)),it("live now ",fmt(U.active)));
   $("upd").title="New in the database: ads that entered the collection for the first time. There can be more of them than launched ads: when the collection window is widened, older ads are added.";$("upd").hidden=false}
+ // daily update status (update_status.js is written by daily_update.py)
+ {const S=window.UPDATE_STATUS,r=S&&S.projects[decodeURIComponent(location.pathname.split("/").pop()).replace(/^board_|\.html$/g,"")];
+  if(r){const when=dd(dn(S.day))+" "+(S.finished||S.started).slice(11);
+   const t=r.ok?`ok · ${r.ads_new==null?"":"+"+fmt(r.ads_new)+" ads · "}${r.videos_new==null?"":"+"+fmt(r.videos_new)+" videos · "}${Math.max(1,Math.round(r.secs/60))} min`
+    :S.state==="running"&&!r.note?"running":(r.note||"failed");
+   $("upd").append(el("span",{class:"ust"+(r.ok||t==="running"?"":" bad"),title:"Daily update at 9:00: collects ads and reach, downloads new videos, rebuilds this dashboard."},`daily update ${when}: ${t}`));$("upd").hidden=false}}
  $("f-geo").onchange=e=>{st.geo=e.target.value;applyGeo();draw()}}
 // ---- projects: header switcher and comparison tab (shared list is boards.js, every dashboard build appends to it)
 const BOARDS=(window.BOARDS||[]).slice().sort((a,b)=>a.name.localeCompare(b.name)||a.platform.localeCompare(b.platform));
