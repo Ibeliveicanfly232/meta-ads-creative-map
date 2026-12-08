@@ -253,6 +253,20 @@ input[type=date],input[type=number],select{font:inherit;padding:2px 6px;border:1
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .kpi{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:10px 14px}
 .kpi .v{font-size:26px;font-weight:600}.kpi .l{color:var(--text-secondary);font-size:12px}
+.fun h2{margin-bottom:2px}.fun .fsub{color:var(--text-secondary);font-size:12px;margin-bottom:12px}
+.ftop{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.ftop .big{font-size:30px;font-weight:650}.ftop .lab{color:var(--text-secondary);font-size:13px;margin-left:4px}.ftop .arr{color:var(--text-secondary);font-size:22px}
+.fgrp{display:flex;gap:4px;margin-bottom:4px;font-size:12px;color:var(--text-secondary)}
+.fgrp div{border-bottom:2px solid var(--axis);padding:0 2px 3px;white-space:nowrap;overflow:hidden;min-width:0}.fgrp b{color:var(--text-primary);font-size:14px}
+.fbar{display:flex;gap:4px;height:32px;margin-bottom:14px}
+.fbar div{border-radius:4px;min-width:3px;color:#fff;font-size:12px;font-weight:600;line-height:32px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:clip;text-shadow:0 0 3px rgba(0,0,0,.35)}
+.fcols{display:grid;grid-template-columns:1fr 1fr;gap:28px}.fcols h3{font-size:13px;margin:0 0 6px}
+.ftab{width:100%;border-collapse:collapse;font-size:13px}
+.ftab td{padding:5px 4px;border-top:1px solid var(--grid)}.ftab td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ftab th{font-weight:400;color:var(--text-secondary);font-size:11px;text-align:right;padding:0 4px 4px}.ftab th:first-child{text-align:left}
+.ftab tr.tot td{font-weight:600}.ftab i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
+.fk{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+@media(max-width:820px){.fcols{grid-template-columns:1fr}.fk{grid-template-columns:1fr 1fr}}
 .row2{display:grid;grid-template-columns:1fr;gap:0}
 .ctl{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 0 6px;font-size:12px;color:var(--text-secondary)}
 .seg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}.seg button{border:0;background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:12px;padding:2px 9px;cursor:pointer}
@@ -290,6 +304,8 @@ tr.grp{cursor:pointer}tr.grp:hover{background:var(--chip)}tr.det td{background:v
 /* breakdown: legend on the left, chart on the right; stacked on a narrow screen */
 .brow{display:flex;gap:10px 48px;align-items:flex-start;margin-bottom:8px}.bleg{flex:0 0 290px;min-width:0;padding-top:4px}.bmain{flex:1 1 0;min-width:0}.bmain svg{display:block}
 .bleg .lgd{grid-template-columns:1fr;gap:10px;margin:0}.bleg .legend{flex-direction:column;gap:5px;margin:4px 0 0 6px;font-size:13px}
+/* notes under the breakdown: smaller and quieter than the legend */
+#bnote{font-size:11.5px;line-height:1.4;margin:2px 0 4px;max-width:none}#bnote li{margin:1px 0}#bnote b{color:var(--text-secondary)}
 @media(max-width:820px){.brow{flex-direction:column-reverse}.bleg{flex:none;width:100%}.bmain{flex:none;width:100%}}
 /* on a narrow screen the table scrolls inside the card instead of overflowing it */
 #tbl{overflow-x:auto}#tbl th{white-space:normal;position:static}
@@ -314,14 +330,14 @@ tr.grp{cursor:pointer}tr.grp:hover{background:var(--chip)}tr.det td{background:v
   <div class="fgroup"><label class="muted"><span data-t="groups of">groups of</span> <input type="number" id="f-min" value="1" min="1" style="width:50px"> <span data-t="videos or more">videos or more</span></label></div></div></div>
 </div>
 
-<div class="kpis" id="kpis"></div>
+<div class="card fun" id="fun"></div>
 
 <div class="card"><h2 data-t="Video breakdown">Video breakdown</h2>
   <div class="brow"><div class="bleg"><div class="lgd" id="lg-kind"></div><div class="legend" id="lg-b"></div></div>
    <div class="bmain">
    <div class="ctl"><label><span data-t="X axis">X axis</span> <select id="bx"></select></label><label><span data-t="Breakdown">Breakdown</span> <select id="bb"></select></label>
    <label><span data-t="Count">Count</span> <select id="bm"><option value="n" data-t="videos">videos</option><option value="ads" data-t="ads">ads</option><option value="reach" data-t="EU reach">EU reach</option></select></label>
-   <span class="seg" id="bp"><button data-p="0" aria-pressed="false" data-t="count|pieces">count</button><button data-p="1" aria-pressed="true">100%</button></span></div>
+   <span class="seg" id="bp"><button data-p="0" aria-pressed="true" data-t="count|pieces">count</button><button data-p="1" aria-pressed="false">100%</button></span></div>
    <svg id="ch-b" width="100%" height="260"></svg></div></div>
   <ul class="notes" id="bnote"></ul></div>
 
@@ -514,7 +530,7 @@ function showTip(e,title,rows){tip.replaceChildren(el("b",{text:title}),...rows.
 const hideTip=()=>tip.style.display="none";
 const NS="http://www.w3.org/2000/svg";const s=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
 function niceStep(m){const raw=Math.max(1,m/4),p=10**Math.floor(Math.log10(raw));return [1,2,5,10].map(k=>k*p).find(k=>k>=raw)}
-function bars(svg,cats,series,colors,titleOf,o={}){svg.replaceChildren();const W=svg.clientWidth||600,H=240,L=o.pct?40:44,R=8,T=o.pct?20:8,B=34;
+function bars(svg,cats,series,colors,titleOf,o={}){svg.replaceChildren();const W=svg.clientWidth||600,H=o.h||240,L=o.pct?40:44,R=8,T=o.pct?20:8,B=34;
  const names=o.names||KINDS,raw=series;const tot=cats.map((_,i)=>raw.reduce((a,sr)=>a+sr[i],0));
  if(o.pct)series=raw.map(sr=>sr.map((v,i)=>tot[i]?v/tot[i]*100:0));
  const top=o.pct?100:Math.max(1,...tot);const step=o.pct?25:niceStep(top),mx=o.pct?100:Math.ceil(top/step)*step;const y=v=>T+(H-T-B)*(1-v/mx);
@@ -551,7 +567,7 @@ const DIMS={
  kind:{name:__("creative type (5 types)"),f:v=>v.kind,order:KINDS,colors:KCOL,lab:ks},
  status:{name:__("ads now"),f:v=>v.active>0?"has active ads":"all stopped",order:["has active ads","all stopped"],lab:c=>c==="all stopped"?__("all stopped"):__("has active ads")},
  voice:{name:__("voice-over"),f:v=>v.voice?"with voice-over":"no voice-over",order:["with voice-over","no voice-over"],lab:c=>c==="no voice-over"?__("no voice-over"):__("with voice-over"),needLang:true}};
-const bst={x:"cal",b:"kind",m:"n",pct:true};
+const bst={x:"cal",b:"kind",m:"n",pct:false};
 function dimCats(d,asSeries){const D_=DIMS[d];let ord=D_.order.slice(),fold=null;
  if(asSeries&&ord.length>8){if(D_.ord){fold="earlier";const keep=ord.slice(-7);const old=new Set(ord.slice(0,-7));return {cats:[fold,...keep],map:v=>old.has(D_.f(v))?fold:D_.f(v),lab:c=>c===fold?__("earlier"):(D_.lab||String)(c),colors:["var(--other)",...CAT.slice(0,7)]}}
   fold="other";const keep=new Set(ord.slice(0,7));const lab=c=>c===fold?__("other"):(D_.lab||String)(c);
@@ -584,21 +600,58 @@ function breakdown(vs){const XD=DIMS[bst.x],B=dimCats(bst.b,true);
   ...(bst.pct?[["100%",__("shares within a bar; the number above a bar is its total.")]]:[]),
   ...(bst.b==="lang"||bst.x==="lang"?[[__("Other|languages"),__("languages outside the top seven.")]]:[]),
   [__("Tip"),__("hover over a bar to see values and shares.")+(isKind?" "+__("Click a type in the legend to filter by it."):"")]]));
- bars(document.getElementById("ch-b"),xs.map(X.lab),ser,cols,i=>`${DIMS[bst.x].name}: ${X.lab(xs[i])}`,
-  {names,pct:bst.pct,unit:{n:__("videos"),ads:__("ads"),reach:__("EU reach")}[bst.m],wide:true})}
+ // chart height follows the legend on the left so both columns end on one line; stacked layout keeps a fixed height
+ const chb=document.getElementById("ch-b"),stacked=innerWidth<=820;
+ const ch=stacked?280:Math.max(260,Math.min(440,document.querySelector(".bleg").offsetHeight-document.querySelector(".bmain .ctl").offsetHeight-6));
+ chb.setAttribute("height",ch);
+ bars(chb,xs.map(X.lab),ser,cols,i=>`${DIMS[bst.x].name}: ${X.lab(xs[i])}`,
+  {names,pct:bst.pct,unit:{n:__("videos"),ads:__("ads"),reach:__("EU reach")}[bst.m],wide:true,h:ch-20})}
 
 function syncKind(){document.querySelectorAll("#f-kind .chip").forEach((b,i)=>b.setAttribute("aria-pressed",st.kind.has(KINDS[i])));
  document.querySelectorAll("#lg-kind .lgd-item").forEach((b,i)=>b.setAttribute("aria-pressed",st.kind.has(KINDS[i])))}
+// ---- what ran in the period: ads -> video files -> old videos / new content.
+// The period is the date fields (whole sample when empty), but here it means "ads shown in the period", not "first shown":
+// a video counts if at least one of its ads ran on one of these days. Old: launched before the period, re-uploads and
+// translations. New content: the first video of a body (new body), a new hook on an old body, a hook moved to an old body.
+const FB={},FH={};   // first video of every body and hook in the whole sample
+[...V].sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:a.i-b.i).forEach(v=>{if(!(v.body in FB))FB[v.body]=v.i;if(v.hook!=null&&!(v.hook in FH))FH[v.hook]=v.i});
+const FROWS=[["before",__("launched before the period"),"var(--other)",0],["reupload",__("re-uploads"),KCOL[4],0],["translation",__("translations"),KCOL[3],0],
+ ["newbody",__("new body|funnel"),KCOL[0],1],["newhook",__("new hook on an old body|funnel"),KCOL[1],1],["move",__("hook moved to another body|funnel"),KCOL[2],1]];
+function funnel(){
+ const p0=st.from||D.win||V.reduce((a,v)=>v.start<a?v.start:a,D.snap),p1=st.to||D.snap,ov=([a,b])=>a<=p1&&(b||D.snap)>=p0;
+ const live=V.filter(v=>(!st.lang.size||st.lang.has(v.lang||"?"))&&(!st.kind.size||st.kind.has(v.kind))&&(!st.active||v.active>0)&&(!st.voice||v.voice)&&(!st.onlynew||NEWK.has(v.kind))&&usOk(v,st.us)&&v.iv.some(ov));
+ const cat=v=>v.start<p0?"before":FB[v.body]===v.i?"newbody":v.kind==="перезапуск"?"reupload":v.kind==="локализация"?"translation":v.kind==="новый хук на старом теле"?"newhook":"move";
+ const c={};FROWS.forEach(r=>c[r[0]]={n:0,ads:0});let ads=0;
+ live.forEach(v=>{const n=v.iv.filter(ov).length,k=cat(v);ads+=n;c[k].n++;c[k].ads+=n});
+ const F=live.length,pa=x=>ads?Math.round(100*x/ads)+"%":"—",pf=x=>F?Math.round(100*x/F)+"%":"—";
+ const grp=g=>FROWS.filter(r=>r[3]===g).reduce((a,r)=>({n:a.n+c[r[0]].n,ads:a.ads+c[r[0]].ads}),{n:0,ads:0});
+ const O=grp(0),N=grp(1);
+ const nb=live.filter(v=>v.start>=p0&&FB[v.body]===v.i).length,nh=live.filter(v=>v.start>=p0&&v.hook!=null&&FH[v.hook]===v.i).length;
+ const ra=live.reduce((a,v)=>a+v.ads,0),run=ra?live.reduce((a,v)=>a+v.days*v.ads,0)/ra:null;
+ const dv=live.filter(v=>v.dur),dur=dv.length?dv.reduce((a,v)=>a+v.dur,0)/dv.length:null;
+ const w=n=>`flex:${Math.max(n,1e-4)} 1 0`;
+ const head=el("div",{class:"fgrp"},el("div",{style:w(O.n)},el("b",{text:fmt(O.n)})," "+__("Old videos")+` (${pf(O.n)}) · `+__("{a} of ads",{a:pa(O.ads)})),
+  el("div",{style:w(N.n)},el("b",{text:fmt(N.n)})," "+__("New content")+` (${pf(N.n)}) · `+__("{a} of ads",{a:pa(N.ads)})));
+ // segment width = share of video files; the label is the count and that share, shortened when the segment is narrow
+ const bar=el("div",{class:"fbar"});FROWS.forEach(([k,l,col])=>{const n=c[k].n;if(!n)return;const sh=n/F;
+  bar.append(el("div",{style:w(n)+`;background:${col}`,text:sh>=.06?`${fmt(n)} · ${pf(n)}`:sh>=.025?fmt(n):"",
+   title:__("{l}: {n} files ({p}), {a} ads ({q})",{l,n:fmt(n),p:pf(n),a:fmt(c[k].ads),q:pa(c[k].ads)})}))});
+ const tab=(g,title,T)=>{const t=el("table",{class:"ftab"},el("tr",{},el("th",{text:""}),el("th",{text:__("files")}),el("th",{text:__("ads|count")}),el("th",{text:__("share of ads")})));
+  FROWS.filter(r=>r[3]===g).forEach(([k,l,col])=>t.append(el("tr",{},el("td",{},el("i",{style:`background:${col}`}),l),el("td",{class:"n",text:fmt(c[k].n)}),el("td",{class:"n",text:fmt(c[k].ads)}),el("td",{class:"n",text:pa(c[k].ads)}))));
+  t.append(el("tr",{class:"tot"},el("td",{text:__("total|sum")}),el("td",{class:"n",text:fmt(T.n)}),el("td",{class:"n",text:fmt(T.ads)}),el("td",{class:"n",text:pa(T.ads)})));
+  return el("div",{},el("h3",{text:title}),t)};
+ const kp=(v,l)=>el("div",{class:"kpi"},el("div",{class:"v",text:v}),el("div",{class:"l",text:l}));
+ document.getElementById("fun").replaceChildren(el("h2",{text:__("What ran in the period")}),
+  el("div",{class:"fsub",text:__("Ads shown from {a} to {b}. Data as of {d}.",{a:dshow(p0),b:dshow(p1),d:dshow(D.snap)})}),
+  el("div",{class:"ftop"},el("span",{},el("span",{class:"big",text:fmt(ads)}),el("span",{class:"lab",text:__("video ads")})),el("span",{class:"arr",text:"→"}),
+   el("span",{},el("span",{class:"big",text:fmt(F)}),el("span",{class:"lab",text:__("video files")}))),
+  head,bar,el("div",{class:"fcols"},tab(0,__("Old videos"),O),tab(1,__("New content"),N)),
+  el("div",{class:"fk"},kp(fmt(nb),__("new bodies made")),kp(fmt(nh),__("new hooks made")),
+   kp(run==null?"—":__("{n} d",{n:nf(run,0)}),__("average ad run time")),kp(dur==null?"—":__("{n} s",{n:nf(dur,0)}),__("average video length"))))}
+
 function render(){syncKind();const vs=filtered();
- // KPI
- const hk=groups(vs,"hook").filter(g=>g.id!=="none"),bd=groups(vs,"body");const known=vs.filter(v=>v.hook_known&&v.hook_s>0);
- const recent=vs.filter(v=>days(SNAP,new Date(v.start))<=RECENT);
- const k=[[fmt(vs.length),__("videos")],[fmt(hk.length),__("distinct hooks")],[fmt(bd.length),__("distinct bodies")],
-  [known.length?__("{n} s",{n:nf(known.reduce((a,v)=>a+v.hook_s,0)/known.length,1)}):"—",__("average hook length")],
-  [vs.length?__("{n} d",{n:nf(vs.reduce((a,v)=>a+v.days*v.ads,0)/Math.max(1,vs.reduce((a,v)=>a+v.ads,0)),0)}):"—",__("average ad run time")],
-  [fmt(recent.length),__("new videos (files) in {n} d",{n:RECENT})],[fmt(recent.filter(v=>NEWK.has(v.kind)).length),__("of them: new content")],[fmt(recent.filter(v=>v.kind==="новый хук на старом теле").length),__("of them: new hook on an old body")],
-  [fmt(recent.filter(v=>v.kind==="новое тело").length),__("of them: new body")]];
- document.getElementById("kpis").replaceChildren(...k.map(([v,l])=>el("div",{class:"kpi"},el("div",{class:"v",text:v}),el("div",{class:"l",text:l}))));
+ funnel();
+ const bd=groups(vs,"body");
  breakdown(vs);
  // table
  document.getElementById("tabnote").replaceChildren(...notes(NOTES[st.tab]));

@@ -9,7 +9,11 @@ The pipeline downloads a game's videos, splits each one into a hook (the opening
 - how much new material ships each week;
 - which bodies live longest and collect the most reach.
 
-Example: Whiteout Survival on iOS, ads shown since August 2026. Each lane is a body and each dot is a video: dot size is EU reach, colour is the creative type. Body 1 is expanded: the original video, four new hooks attached to it later, and one hook moved in from another body. The card on the right is one of those new hooks.
+Overview: what ran in a chosen period. Example: Whiteout Survival on Android, Meta, November 2026. 961 video ads used 451 distinct video files. 314 of them are old videos: launched before the period, re-uploaded or translated. The other 137 carry new content: a new body, a new hook on an old body, or an existing hook moved to another body.
+
+![Overview: from ads to video files to old and new content](docs/img/overview.png)
+
+Creative map, example: Whiteout Survival on iOS, ads shown since August 2026. Each lane is a body and each dot is a video: dot size is EU reach, colour is the creative type. Body 1 is expanded: the original video, four new hooks attached to it later, and one hook moved in from another body. The card on the right is one of those new hooks.
 
 ![Creative map: bodies as rows, videos as dots on a timeline](docs/img/map.png)
 
@@ -17,7 +21,7 @@ What's growing: videos launched in the last 7, 14 or 30 days, new videos by day 
 
 ![What's growing tab: new videos by day and reach build-up](docs/img/grow.png)
 
-Several games side by side: new videos per period by type, launches per week, reach of new videos:
+Several games or platforms side by side: new videos per period by type, launches per week, reach of new videos:
 
 ![Project comparison](docs/img/cmp.png)
 

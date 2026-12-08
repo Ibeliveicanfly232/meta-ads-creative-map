@@ -1,16 +1,16 @@
 """Tabbed dashboard on top of hooks_report.py data (the hooks report itself is not changed).
 
 - Overview: the original hooks_*.html as is (in an iframe).
-- Creative map: time runs horizontally, each body is a lane, inside a lane there is a row per hook.
-  A dot is a video (size = EU reach, color = type), branches are new hooks on a body, a dashed line between lanes is
-  a hook moved to another body. Zoom, drag, filters; a click opens the video card.
+- Creative map: time runs horizontally, each body (or hook) is a lane; the scale numbers sit next to each lane
+  (EU reach, pace = EU reach per day live, ads, languages; sortable), KPIs on top (scaling now / holding / concentration).
+  A dot is a video (size = EU reach, color = type). An expanded body splits into blocks — original video, new hooks,
+  hooks moved from other bodies — with reach and share per block and per row; the fill is reach per day over time
+  (an estimate: each video's reach spread evenly over its days live). Search by body or hook; a click opens the video card.
 - What's growing: new videos in 7/14/30 days, new by day (real data), daily reach build-up and the 7-day gain
-  (a model for now: Meta gives only the total as of the collection date, daily history accumulates in reach_history).
+  (a model for now: Meta gives only the total as of the collection date, daily history accumulates in reach_history);
+  the chart can be normalized to each video's own reach on day 7.
 - Geography & audience: reach by gender and age, audience of bodies, per country — ads, active ads, reach (EU and UK only),
   iOS vs Android, groups Tier-1 Europe, English-speaking, Tier-1 Asia, Latin America. Data: the database and the geo_probe.py probe.
-- Scale: ranking of bodies or hooks by pace (EU reach per day live) and by advertiser behavior;
-  sortable by any column in both directions:
-  ads, languages, new hooks, lifetime, mini launch timeline, status.
 
 Reach is eu_total_reach from Ad Library: cumulative as of the snapshot date, no daily dynamics.
 
@@ -36,8 +36,11 @@ body{margin:0;background:var(--page);color:var(--text-primary);font:14px/1.4 -ap
 /* one row when everything fits; otherwise (class "rows2", set by fitTop) the reach selector and the snapshot caption go to a second row */
 .top .geof{order:1}.top #lang{order:3}.top .brk{display:none;order:1}.geof select{max-width:260px}
 .top.rows2{flex-wrap:wrap;padding-bottom:8px}.top.rows2 #lang{order:0;margin-left:auto}.top.rows2 .brk{display:block;flex-basis:100%;height:0}.top.rows2 .geof,.top.rows2 .meta{order:2}
-.tab{border:0;background:none;color:var(--text-secondary);font:inherit;font-weight:600;padding:0 4px;height:46px;border-bottom:2px solid transparent;cursor:pointer}
-.tab[aria-selected=true]{color:var(--text-primary);border-color:var(--s1)}
+/* tabs: each has its own color (--c); the selected one is a stronger tint with a bar underneath */
+.tabs{display:flex;gap:4px;align-items:center}
+.tab{--c:var(--s1);border:0;font:inherit;font-weight:600;font-size:13px;padding:6px 11px;border-radius:7px;cursor:pointer;background:color-mix(in srgb,var(--c) 9%,transparent);color:color-mix(in srgb,var(--c) 72%,var(--text-primary))}
+.tab:hover{background:color-mix(in srgb,var(--c) 16%,transparent)}
+.tab[aria-selected=true]{background:color-mix(in srgb,var(--c) 24%,transparent);color:color-mix(in srgb,var(--c) 85%,var(--text-primary));box-shadow:inset 0 -2px 0 var(--c)}
 #p-overview iframe{display:block;width:100%;height:calc(100vh - var(--top,46px) - 30px);border:0}
 .wrap{padding:14px 20px 40px}
 .card{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin:0 0 12px}
@@ -100,9 +103,22 @@ td img{height:52px;border-radius:3px;vertical-align:middle}
 .kpi{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:10px 14px}
 .kpi .v{font-size:24px;font-weight:600}.kpi .l{color:var(--text-secondary);font-size:12px}
 table.cmp th{position:static;white-space:nowrap}table.cmp td{white-space:nowrap}
+/* map · scale (test tab) */
+.map.mix{grid-template-columns:185px minmax(0,1fr) 332px}
+.mix .band-l{align-items:flex-start;padding-top:3px;font-size:11px}
+.row-l{position:absolute;left:28px;right:4px;font-size:11px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row-l.hit{color:var(--text-primary);font-weight:700}
+.met{position:relative;border-left:1px solid var(--grid)}
+.mrow{position:absolute;left:0;right:0;display:grid;grid-template-columns:84px 98px 68px minmax(0,1fr);align-items:center;padding:0 6px 0 10px;box-sizing:border-box;font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
+.mrow.mh{border-bottom:1px solid var(--axis);color:var(--text-secondary);font-weight:600;cursor:default}.mh .mc{cursor:pointer;white-space:nowrap}.mh .on{color:var(--text-primary)}.mh .on:after{content:" ↓"}.mh .on.up:after{content:" ↑"}
+.mrow.ml.open{background:var(--chip)}.mrow.mr{color:var(--text-secondary);font-size:11px}.mrow.mb{font-size:11px}
+.mc.b{font-weight:600}.tb2{display:flex;align-items:center;gap:5px;white-space:nowrap}.tb2 i{display:block;height:8px;border-radius:0 3px 3px 0;background:var(--s1);flex:none}
+.tb2.early{color:var(--text-secondary);font-style:italic}.tb2.early i{background:var(--axis)}
+.mshare{grid-column:span 2;height:9px;background:var(--grid);border-radius:3px;overflow:hidden;margin-right:10px}.mshare i{display:block;height:100%}
+.mbg{position:absolute;left:0;right:0}.mline{position:absolute;left:0;right:0;border-top:1px solid var(--axis)}
+.node.fdim{opacity:.25}
 </style></head><body class="viz-root">
 <div class="top"><b id="ttl">__TITLE__</b><select id="proj" hidden data-t-title="Project and platform" title="Project and platform" style="font:inherit;font-weight:600;font-size:15px;padding:3px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface-1);color:var(--text-primary)"></select>
- <button class="tab" data-tab="overview" data-t="Overview">Overview</button><button class="tab" data-tab="map" data-t="Creative map">Creative map</button><button class="tab" data-tab="scale" data-t="Scale">Scale</button><button class="tab" data-tab="grow" data-t="What's growing">What's growing</button><button class="tab" data-tab="geo" id="tab-geo" data-t="Geography &amp; audience">Geography &amp; audience</button><button class="tab" data-tab="cmp" id="tab-cmp" hidden data-t="Project comparison">Project comparison</button>
+ <div class="tabs"><button class="tab" style="--c:#6a7a90" data-tab="overview" data-t="Overview">Overview</button><button class="tab" style="--c:#257de0" data-tab="map" data-t="Creative map">Creative map</button><button class="tab" style="--c:#e0701f" data-tab="grow" data-t="What's growing">What's growing</button><button class="tab" style="--c:#1f9d6b" data-tab="geo" id="tab-geo" data-t="Geography &amp; audience">Geography &amp; audience</button><button class="tab" style="--c:#7a5ad8" data-tab="cmp" id="tab-cmp" hidden data-t="Project comparison">Project comparison</button></div>
  <label class="geof" id="geo-f" hidden><span data-t="Count reach in">Count reach in</span> <select id="f-geo"></select></label>
  <span class="meta" id="meta"></span><i class="brk"></i></div>
 <div class="upd" id="upd" hidden></div>
@@ -120,7 +136,6 @@ table.cmp th{position:static;white-space:nowrap}table.cmp td{white-space:nowrap}
    <div class="fg ms"><label class="muted"><input type="checkbox" id="f-act"> <span data-t="only with active ads">only with active ads</span></label></div></div></div>
  </div>
  <div id="p-map" hidden></div>
- <div id="p-scale" hidden></div>
  <div id="p-grow" hidden></div>
 </div>
 <div id="p-geo" class="wrap" hidden></div>
@@ -205,7 +220,6 @@ function mk(vs,key){const M=new Map();vs.slice().sort((a,b)=>a.s-b.s||a.i-b.i).f
   g.status=!g.alive?2:S0-g.last<=RECENT?0:1;
   const c=C[id];g.center=c!=null&&V[c]&&V[c][key]===id?V[c]:m[0];g.frame=key==="body"?g.center.th_body:g.center.th[0];return g})}
 const STAT=[[__("scaling now"),"var(--good)","▲"],[__("holding, no new videos"),"var(--warning)","■"],[__("stopped|advertiser"),"var(--other)","✕"]];
-const badge=s=>el("span",{class:"badge"},el("span",{class:"dot",style:`background:${STAT[s][1]};margin:0`}),STAT[s][2]+" "+STAT[s][0]);
 
 const tip=$("tip");
 function showTip(e,title,rows){tip.replaceChildren(el("b",{text:title}),...rows.map(([l,v])=>el("div",{},el("span",{class:"muted",text:l}),el("span",{text:String(v)}))));
@@ -213,178 +227,201 @@ function showTip(e,title,rows){tip.replaceChildren(el("b",{text:title}),...rows.
 const hideTip=()=>tip.style.display="none";
 
 // ---- video card
-function detail(v){const d=$("det");if(!v){d.style.display="none";ms.sel=null;return}
- d.replaceChildren(el("button",{class:"x",text:"×",onclick:()=>{detail(null);drawMap()}}),
+function detail(v){const d=$("det");if(!v){d.style.display="none";xs.sel=null;return}
+ const fnd=(t,f)=>el("a",{href:"#",text:t,onclick:e=>{e.preventDefault();setFind(f)}});
+ d.replaceChildren(el("button",{class:"x",text:"×",onclick:()=>{detail(null);draw()}}),
   el("div",{class:"fr"},...v.th.map(img),img(v.th_body)),
   el("div",{},el("span",{class:"dot",style:`background:${KCOL[v.k]}`}),el("b",{text:kn(v)})),
   v.title?el("div",{class:"muted",text:'"'+v.title.slice(0,90)+'"'}):null,
   el("dl",{},...[[__("hook"),v.hook==null?__("no hook"):lb(HL[v.hook])+" · "+(v.hook_known?__("{n} s",{n:v.hook_s}):__("not separated"))],[__("body"),lb(BL[v.body])],[__("language"),(v.lang||"?")+" · "+(v.voice?__("with voice-over"):__("no voice-over"))],
    [__("first shown"),dd(v.s)],[__("live"),v.alive?__("{n} d, running",{n:v.life}):__("{n} d, until {d}",{n:v.life,d:dd(v.e)})],[__("ads"),__("{n} ({a} active)",{n:v.ads,a:v.active})],
    [__("EU reach"),fmt(v.reach)+" · "+__("{n} per day",{n:fr(v.reach/v.life)})]].flatMap(([a,b])=>[el("dt",{text:a}),el("dd",{text:b})])),
-  el("div",{style:"margin-top:8px"},el("a",{href:adUrl(v),target:"_blank",text:__("Open in Ad Library ↗")})));
+  el("div",{style:"margin-top:8px"},el("a",{href:adUrl(v),target:"_blank",text:__("Open in Ad Library ↗")})),
+  st.tab==="map"&&el("div",{style:"margin-top:6px;display:flex;gap:14px"},v.hook!=null&&fnd(__("Find this hook on the map"),{key:"hook",id:String(v.hook)}),fnd(__("Find this body"),{key:"body",id:String(v.body)})));
  d.style.display="block"}
 
-// ================= Map
-const ms={top:20,sort:"reach",zoom:1,sel:null,hl:null,focus:null,open:new Set(),all:false};
+// ================= Creative map: lanes of bodies (or hooks) over time with the scale numbers next to each lane
 const ROW=20,PAD=8,AXH=26,HEAD=56,GAP=6;
 // blocks inside an expanded body: what it started with, new hooks attached to it, hooks moved from other bodies
 const BANDS=[["base",__("original video"),"var(--s1)"],["new",__("new hooks"),"var(--s2)"],["move",__("hook move"),"var(--s3)"]];
-function drawMap(){const root=$("p-map");const keepScroll=root.querySelector(".scroll")?root.querySelector(".scroll").scrollLeft:null;
- const vs=filtered();let G=mk(vs,"body");
- const S={reach:(a,b)=>b.reach-a.reach,tempo:(a,b)=>b.tempo-a.tempo,n:(a,b)=>b.n-a.n||b.reach-a.reach,first:(a,b)=>a.first-b.first,last:(a,b)=>b.last-a.last||b.reach-a.reach};
- G.sort(S[ms.sort]);const total=G.length;let shown=ms.top?G.slice(0,ms.top):G;
- if(ms.focus!=null&&!shown.some(g=>g.id===ms.focus)){const f=G.find(g=>g.id===ms.focus);if(f)shown=[f,...shown]}
+// state: lanes are bodies or hooks; search by body or hook; an expanded lane shows reach by block
+const xs={unit:"body",top:20,sort:"reach",dir:-1,open:new Set(),all:false,find:null,sel:null,hl:null};
+const XBANDS=[["base",__("first body"),"var(--s1)"],["move",__("other bodies"),"var(--s3)"]];
+const BT=20; // block title line inside an expanded lane
+// reach per day — an estimate: each video's EU reach spread evenly over its days live (its pace); reach_history replaces it later
+function perDay(m,d0,d1){const a=new Array(d1-d0+1).fill(0);m.forEach(v=>{const p=v.reach/v.life;for(let d=Math.max(v.s,d0);d<=Math.min(v.e,d1);d++)a[d-d0]+=p});return a}
+const vstat=m=>{const s=Math.min(...m.map(v=>v.s)),e=Math.max(...m.map(v=>v.e)),reach=m.reduce((a,v)=>a+v.reach,0);
+ return {reach,life:e-s+1,tempo:reach/(e-s+1),ads:m.reduce((a,v)=>a+v.ads,0),active:m.reduce((a,v)=>a+v.active,0),langs:new Set(m.map(v=>v.lang||"?")).size}};
+// search: "Hook 12" / "Body 3" as labelled in any interface language
+const FIND=new Map();[["hook",HL],["body",BL]].forEach(([k,L])=>Object.entries(L).forEach(([id,l])=>{FIND.set(lb(l).toLowerCase(),{key:k,id});FIND.set(l.toLowerCase(),{key:k,id})}));
+function setFind(f){xs.find=f;xs.sel=null;$("det").style.display="none";if(st.tab!=="map")go("map");else drawMap()}
+function drawMap(){const root=$("p-map");const old=root.querySelector(".scroll"),keepScroll=old?old.scrollLeft:null;
+ const U=xs.unit,O=U==="body"?"hook":"body",isB=U==="body",OL=isB?HL:BL,key=v=>v[O]==null?"none":v[O];
+ const all=mk(filtered(),U);
+ const SK={reach:g=>g.reach,tempo:g=>g.tempo,ads:g=>g.ads,langs:g=>g.langs,n:g=>g.n,first:g=>-g.first,last:g=>g.last};
+ all.sort((a,b)=>(SK[xs.sort](a)-SK[xs.sort](b))*xs.dir||b.reach-a.reach);
+ const F=xs.find,fid=F&&String(F.id);
+ const G=F?all.filter(g=>F.key===U?String(g.id)===fid:g.m.some(v=>String(v[F.key])===fid)):all;
+ if(F&&xs._f!==F){G.forEach(g=>xs.open.add(g.id));xs._f=F}
+ const shown=F||!xs.top?G:G.slice(0,xs.top),nv=shown.reduce((a,g)=>a+g.n,0);
+ const hit=R=>F&&F.key===O&&String(R.r)===fid;
+ // KPIs as on the scale tab: over all lanes after the filters
+ const now=all.filter(g=>g.status===0),hold=all.filter(g=>g.status===1),sum=a=>a.reduce((x,g)=>x+g.reach,0),tot=sum(all)||1;
+ const top5=all.slice().sort((a,b)=>b.reach-a.reach).slice(0,5);
+ const kp=(v,l)=>el("div",{class:"kpi"},el("div",{class:"v",text:v}),el("div",{class:"l",text:l}));
+ const un=n=>isB?_n(n,"body","bodies"):_n(n,"hook","hooks");
+ const kpis=el("div",{class:"kpis"},kp(String(now.length),__("{u} scaling now: live, with a new video in the last {n} d",{u:un(now.length),n:RECENT})),kp(String(hold.length),__("{u} holding: live, no new videos",{u:un(hold.length)})),
+  kp(Math.round(sum(top5)/tot*100)+"%",isB?__("of reach comes from the 5 largest bodies"):__("of reach comes from the 5 largest hooks")),kp(Math.round(sum(now)/tot*100)+"%",__("of reach is with those scaling now")));
  // controls
  const sel=(opts,val,on)=>{const s=el("select");opts.forEach(([v,t])=>s.append(el("option",{value:v,text:t})));s.value=val;s.onchange=e=>on(e.target.value);return s};
+ const segBtn=(opts,get,set)=>el("span",{class:"seg"},...opts.map(([v,t])=>{const b=el("button",{"aria-pressed":String(get()===v),text:t});b.onclick=()=>{set(v);drawMap()};return b}));
+ const inp=el("input",{type:"search",list:"mix-find",placeholder:__("find: {h} or {b}",{h:lb("Hook 12"),b:lb("Body 3")}),style:"font:inherit;font-size:12px;padding:3px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface-1);color:var(--text-primary);width:200px"});
+ const ids=k=>[...new Set(V.map(v=>v[k]).filter(x=>x!=null))].sort((a,b)=>a-b);
+ const dl=el("datalist",{id:"mix-find"},...ids("body").map(id=>el("option",{value:lb(BL[id])})),...ids("hook").map(id=>el("option",{value:lb(HL[id])})));
+ inp.onchange=()=>{const s=inp.value.trim().toLowerCase();if(!s)return;const f=FIND.get(s);if(f)setFind(f);else{inp.style.borderColor="var(--critical)";inp.title=__("Not found: type a label as on the map, for example {x}",{x:lb("Hook 1")})}};
+ const fchip=F&&el("button",{class:"chip","aria-pressed":"true",title:__("Clear search"),onclick:()=>setFind(null)},lb((F.key==="hook"?HL:BL)[F.id])+"  ×");
  const bar=el("div",{class:"card",style:"display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:12px"},
-  el("label",{class:"muted"},__("Bodies on map")+" ",sel([[10,"10"],[20,"20"],[40,"40"],[0,__("all")]],ms.top,v=>{ms.top=+v;drawMap()})),
-  el("button",{class:"btn",text:ms.all?__("Collapse all"):__("Expand all"),onclick:()=>{ms.all=!ms.all;ms.open.clear();drawMap()}}),
-  el("label",{class:"muted"},__("Order")+" ",sel([["reach",__("by reach")],["tempo",__("by pace (reach per day)")],["n",__("by number of videos")],["first",__("by first shown")],["last",__("by latest launch")]],ms.sort,v=>{ms.sort=v;drawMap()})),
-  el("span",{class:"muted",text:__("showing {a} of {b} {bodies} · {n} {videos}",{a:shown.length,b:total,bodies:_n(total,"body","bodies"),n:shown.reduce((a,g)=>a+g.n,0),videos:_n(shown.reduce((a,g)=>a+g.n,0),"video","videos")})}),
+  el("span",{class:"muted"},__("Lanes")+" ",segBtn([["body",__("Bodies")],["hook",__("Hooks")]],()=>xs.unit,v=>{if(v!==xs.unit){xs.unit=v;xs.open.clear();xs.all=false;xs._f=null}})),
+  el("span",{style:"display:inline-flex;gap:6px;align-items:center"},inp,dl,fchip),
+  F?null:el("label",{class:"muted"},__("Show|how many")+" ",sel([[10,"10"],[20,"20"],[40,"40"],[0,__("all")]],xs.top,v=>{xs.top=+v;drawMap()})),
+  el("button",{class:"btn",text:xs.all?__("Collapse all"):__("Expand all"),onclick:()=>{xs.all=!xs.all;xs.open.clear();drawMap()}}),
+  el("label",{class:"muted"},__("Order")+" ",sel([["reach",__("by reach")],["tempo",__("by pace (reach per day)")],["ads",__("by number of ads")],["langs",__("by number of languages")],["n",__("by number of videos")],["first",__("by first shown")],["last",__("by latest launch")]],xs.sort,v=>{xs.sort=v;xs.dir=-1;drawMap()})),
+  el("span",{class:"muted",text:__("showing {a} of {b} · {n} {videos}",{a:shown.length,b:G.length,n:nv,videos:_n(nv,"video","videos")})}),
   el("span",{style:"margin-left:auto;display:flex;gap:12px;flex-wrap:wrap"},...KINDS.map((k,i)=>el("span",{},el("span",{class:"dot",style:`background:${KCOL[i]}`}),KSHORT[i]))));
- if(!shown.length){root.replaceChildren(bar,el("p",{class:"muted",text:__("No videos match these filters.")}));return}
- // layout: lane = body, row inside = hook (in order of appearance)
- let y=AXH;const lanes=shown.map(g=>{const hooks=[];g.m.forEach(v=>{const h=v.hook==null?"none":v.hook;if(!hooks.includes(h))hooks.push(h)});
-  const open=ms.all||ms.open.has(g.id);const L={g,y,open,rows:[],bands:[]};
-  if(!open){L.h=HEAD}else{const root=g.m[0],rk=root.hook==null?"none":root.hook;
-   const kindOf=h=>{if(h===rk)return "base";const m=g.m.filter(v=>(v.hook==null?"none":v.hook)===h);return m.some(v=>v.k===2)?"move":h==="none"?"base":"new"};
-   let yy=y+HEAD;BANDS.forEach(([b,name,col])=>{const hs=hooks.filter(h=>kindOf(h)===b);if(!hs.length)return;
-    const top=yy;hs.forEach(h=>{L.rows.push({h,y:yy+PAD+ROW/2});yy+=ROW});yy+=PAD*2;L.bands.push({name,col,y:top,h:yy-top,n:hs.length,base:b==="base"});yy+=GAP});
+ if(!shown.length){root.replaceChildren(bar,kpis,el("p",{class:"muted",text:__("No videos match these filters.")}));return}
+ // layout: lane = body (or hook); expanded — blocks, inside a block one row per hook (or body)
+ let y=AXH;const lanes=shown.map(g=>{const keys=[];g.m.forEach(v=>{const r=key(v);if(!keys.includes(r))keys.push(r)});
+  const open=xs.all||xs.open.has(g.id);const L={g,y,open,rows:[],bands:[],keys};
+  if(!open)L.h=HEAD;else{const r0=key(g.m[0]);
+   const kindOf=isB?(h=>{if(h===r0)return "base";const m=g.m.filter(v=>key(v)===h);return m.some(v=>v.k===2)?"move":h==="none"?"base":"new"}):(b=>b===r0?"base":"move");
+   let yy=y+HEAD;(isB?BANDS:XBANDS).forEach(([b,name,col])=>{const rs=keys.filter(r=>kindOf(r)===b);if(!rs.length)return;const top=yy;yy+=BT;
+    rs.forEach(r=>{L.rows.push({r,y:yy+ROW/2,m:g.m.filter(v=>key(v)===r)});yy+=ROW});yy+=PAD;
+    const bm=g.m.filter(v=>rs.includes(key(v)));L.bands.push({b,name,col,y:top,h:yy-top,n:rs.length,base:b==="base",m:bm,reach:bm.reduce((a,v)=>a+v.reach,0)});yy+=GAP});
    L.h=yy-y}
-  y+=L.h;L.hooks=hooks;return L});
+  y+=L.h;return L});
  const H=y+AXH;
- // the axis starts no earlier than the collection window: videos launched before it sit at the left edge
  const d0=Math.max(W0-3,Math.min(...shown.map(g=>g.first))-3),d1=S0+4;
+ const toggle=id=>{if(xs.all){xs.all=false;shown.forEach(g=>xs.open.add(g.id))}xs.open.has(id)?xs.open.delete(id):xs.open.add(id);drawMap()};
+ // left: labels
  const labs=el("div",{class:"labs"},el("div",{class:"axh"}),...lanes.map(L=>{const g=L.g;
-  const b=el("div",{class:"lab"+(L.open?" open":""),style:`height:${L.h}px`,title:L.open?__("Collapse"):__("Expand: hooks by block")},
+  const tt=[lb(g.label),__("EU reach")+": "+fmt(g.reach),__("ads: {n}",{n:g.ads})+(g.active?" "+__("({n} active)",{n:g.active}):""),D.us_col?__("in US, ads: {n}",{n:g.us||0}):null,__("lifetime: {n} d",{n:g.life})+(g.alive?", "+__("still live"):"")].filter(Boolean).join("\n");
+  const b=el("div",{class:"lab"+(L.open?" open":""),style:`height:${L.h}px`,title:tt},
    el("div",{class:"lab-h"},el("span",{class:"car",text:L.open?"▾":"▸"}),img(g.frame),
     el("div",{},el("b",{text:lb(g.label)})," ",el("span",{class:"dot",style:`background:${STAT[g.status][1]}`,title:STAT[g.status][0]}),
-     el("div",{class:"muted",text:`${g.n} ${_n(g.n,"video","videos")} · ${g.other} ${_n(g.other,"hook","hooks")}`}),el("div",{class:"muted",text:__("reach {n}",{n:fr(g.reach)})}))),
-   ...L.bands.map(B=>el("div",{class:"band-l",style:`top:${B.y-L.y}px;height:${B.h}px;border-color:${B.col}`},el("span",{text:B.name+(B.base?"":" · "+B.n)}))));
+     el("div",{class:"muted",text:`${g.n} ${_n(g.n,"video","videos")} · ${g.other} ${isB?_n(g.other,"hook","hooks"):_n(g.other,"body","bodies")}`}),
+     el("div",{class:"muted",text:__("{n} d",{n:g.life})+(g.status===0?" · "+__("scaling now|short"):g.status===2?" · "+STAT[2][0]:"")}))),
+   ...L.bands.map(B=>el("div",{class:"band-l",style:`top:${B.y-L.y}px;height:${B.h}px;border-color:${B.col}`},el("span",{text:B.name+(B.base?"":" · "+B.n)}))),
+   ...L.rows.map(R=>el("div",{class:"row-l"+(hit(R)?" hit":""),style:`top:${R.y-ROW/2-L.y}px;height:${ROW}px;line-height:${ROW}px`,text:R.r==="none"?__("no hook"):lb(OL[R.r])})));
   b.onclick=()=>toggle(g.id);return b}));
+ // right: scale numbers
+ const mxT=Math.max(1,...shown.map(g=>g.tempo));
+ const cell=(t,cls)=>el("span",{class:"mc"+(cls?" "+cls:""),text:t});
+ const tcell=s=>{const early=s.life<3;return el("span",{class:"mc tb2"+(early?" early":""),title:early?__("too early: live for less than 3 days, the pace is unreliable"):__("EU reach / days live")},el("i",{style:`width:${Math.max(2,Math.min(1,s.tempo/mxT)*46)}px`}),fr(s.tempo))};
+ const acell=s=>cell(`${s.ads}`+(s.active?` (${s.active})`:""));
+ const mrow=(top,h,cls,on,...c)=>{const r=el("div",{class:"mrow "+cls,style:`top:${top}px;height:${h}px`},...c);if(on)r.onclick=on;return r};
+ const heads=[["reach",__("EU reach")],["tempo",__("pace / day")],["ads",__("ads|column")],["langs",__("languages|column")]];
+ const met=el("div",{class:"met",style:`height:${H}px`},el("div",{class:"mrow mh",style:`top:0;height:${AXH}px`},...heads.map(([k,t])=>{const on=xs.sort===k;
+  const s=el("span",{class:"mc"+(on?(xs.dir>0?" on up":" on"):""),text:t,title:__("Sort; click again to reverse")});s.onclick=()=>{if(xs.sort===k)xs.dir=-xs.dir;else{xs.sort=k;xs.dir=-1}drawMap()};return s})));
+ lanes.forEach(L=>{const g=L.g,tg=()=>toggle(g.id);
+  L.bands.forEach(B=>met.append(el("div",{class:"mbg",style:`top:${B.y}px;height:${B.h}px;background:color-mix(in srgb,${B.col} 8%,transparent)`})));
+  met.append(mrow(L.y,HEAD,"ml"+(L.open?" open":""),tg,cell(fr(g.reach),"b"),tcell(g),acell(g),cell(String(g.langs))));
+  L.bands.forEach(B=>{const sh=B.reach/(g.reach||1);met.append(mrow(B.y,BT,"mb",tg,cell(fr(B.reach),"b"),el("span",{class:"mshare",title:isB?__("{p}% of the body's reach",{p:Math.round(sh*100)}):__("{p}% of the hook's reach",{p:Math.round(sh*100)})},el("i",{style:`width:${sh*100}%;background:${B.col}`})),cell(Math.round(sh*100)+"%")))});
+  L.rows.forEach(R=>{const s=vstat(R.m);met.append(mrow(R.y-ROW/2,ROW,"mr",tg,cell(fr(s.reach)),tcell(s),acell(s),cell(String(s.langs))))});
+  met.append(el("div",{class:"mline",style:`top:${L.y+L.h-1}px`}))});
  const scroll=el("div",{class:"scroll"});
- root.replaceChildren(bar,el("div",{class:"map"},labs,scroll),
+ root.replaceChildren(bar,kpis,el("div",{class:"map mix"},labs,scroll,met),
   el("ul",{class:"notes"},
-   el("li",{},el("b",{text:__("Lane")+" — "}),__("one body. Collapsed, it shows all its videos in one row. Click the body on the left or the lane itself to expand it: one row per hook, rows grouped into colored blocks. Click again to collapse.")),
-   el("li",{},el("b",{text:__("Blocks")+" — "}),__("blue: what the body started with. Orange: new hooks not seen anywhere before. Green: hooks that already ran on another body and were moved here.")),
+   el("li",{},el("b",{text:__("What this tab answers")+" — "}),__("which bodies and hooks the advertiser scales, where the reach is and what it is built from. The scale numbers sit next to each lane.")),
+   el("li",{},el("b",{text:__("Lanes")+" — "}),__("bodies or hooks. A body expands into blocks: what it started with, new hooks, hooks moved from other bodies. A hook expands into the bodies it was attached to: the first one and the others it was moved to.")),
+   el("li",{},el("b",{text:__("Numbers on the right")+" — "}),__("EU reach, pace (EU reach per day live), ads (active in brackets), video languages. Click a header to sort, click again to reverse. In an expanded lane: reach and share of each block, then of each row.")),
+   el("li",{},el("b",{text:__("Dot next to the name")+" — "}),__("green: scaling now (live, with a new video in the last {n} d); yellow: holding (live, no new videos); gray: stopped.",{n:RECENT})),
+   el("li",{},el("b",{text:__("Fill")+" — "}),__("reach per day over time. An estimate: every video's reach is spread evenly over its days live. Inside an expanded lane the blocks share one scale, so you can see when new hooks took the reach from the original video. Each lane has its own scale; compare lanes by the numbers on the right. Once the daily reach history accumulates, the fill will be real.")),
+   el("li",{},el("b",{text:__("Search")+" — "}),__("type a label such as {b} or {h}. For a hook, the map keeps the bodies it ran on and highlights its rows. The video card has links to find its hook and its body.",{b:lb("Body 1"),h:lb("Hook 1")})),
+   el("li",{},el("b",{text:__("Gray pace")+" — "}),__("live for less than 3 days: too early to compare.")),
    el("li",{},el("b",{text:__("Dot")+" — "}),__("a video at its first-shown date; size is EU reach, color is type. The thin line to the right shows how many days the video has been live.")),
-   el("li",{},el("b",{text:__("Branch")+" — "}),__("a new hook on the body. A dashed line between lanes means the same hook was moved to another body.")),
    el("li",{},el("b",{text:__("Gray zone")+" — "}),__("before {d}: the chart starts at the start of collection. Videos launched earlier sit at the left edge; the exact date is in the tooltip.",{d:dd(W0)})),
-   el("li",{},el("b",{text:__("Controls")+" — "}),__("hover a dot to highlight all videos with the same hook. Click a dot to open the video card."))));
- const W=Math.max(600,scroll.clientWidth)*ms.zoom;const X=n=>12+(Math.max(n,d0)-d0)/(d1-d0)*(W-24);
+   el("li",{},el("b",{text:__("Limitation")+" — "}),__("reach covers the EU only; videos stopped before {d} are not in the sample.",{d:dd(W0)}))));
+ // timeline
+ const W=Math.max(480,scroll.clientWidth);const X=n=>12+(Math.max(n,d0)-d0)/(d1-d0)*(W-24);
  const svg=sv("svg",{width:W,height:H});scroll.append(svg);
- // background: pre-window zone, lanes, months
+ const areaD=(vals,mx,yb,h)=>{let p=`M${X(d0).toFixed(1)},${yb}`;vals.forEach((x,i)=>p+=`L${X(d0+i).toFixed(1)},${(yb-x/mx*h).toFixed(1)}`);return p+`L${X(d1).toFixed(1)},${yb}Z`};
  if(d0<W0)svg.append(sv("rect",{x:0,y:AXH,width:X(W0),height:H-AXH*2},"fill:var(--pre)"));
- const toggle=id=>{ms.all=false;ms.open.has(id)?ms.open.delete(id):ms.open.add(id);drawMap()};
- lanes.forEach((L,i)=>{if(ms.focus===L.g.id&&!L.open)svg.append(sv("rect",{x:0,y:L.y,width:W,height:L.h},"fill:var(--chip)"));else if(i%2&&!L.open)svg.append(sv("rect",{x:0,y:L.y,width:W,height:L.h},"fill:var(--lane)"));
+ lanes.forEach((L,i)=>{if(!L.open&&i%2)svg.append(sv("rect",{x:0,y:L.y,width:W,height:L.h},"fill:var(--lane)"));
   if(L.open)svg.append(sv("rect",{x:0,y:L.y,width:W,height:HEAD},"fill:var(--chip);fill-opacity:.6"));
-  L.bands.forEach(B=>svg.append(sv("rect",{x:0,y:B.y,width:W,height:B.h},`fill:${B.col};fill-opacity:.09`)));
+  const all_=perDay(L.g.m,d0,d1);svg.append(sv("path",{d:areaD(all_,Math.max(1e-9,...all_),L.y+HEAD-2,HEAD*.45)},"fill:var(--text-secondary);fill-opacity:.09"));
+  if(L.open){const per=L.bands.map(B=>perDay(B.m,d0,d1)),mb=Math.max(1e-9,...per.flat());
+   L.bands.forEach((B,k)=>{svg.append(sv("rect",{x:0,y:B.y,width:W,height:B.h},`fill:${B.col};fill-opacity:.08`));
+    svg.append(sv("path",{d:areaD(per[k],mb,B.y+B.h-2,B.h-6)},`fill:${B.col};fill-opacity:.22`))})}
+  L.rows.forEach(R=>{if(hit(R))svg.append(sv("rect",{x:0,y:R.y-ROW/2,width:W,height:ROW},"fill:var(--s1);fill-opacity:.14"))});
   svg.append(sv("line",{x1:0,x2:W,y1:L.y+L.h,y2:L.y+L.h},"stroke:var(--axis)"))});
- const span=d1-d0,stepD=span/ms.zoom>150?0:span/ms.zoom>50?7:1; // 0 — months only
- {let t=new Date(d0*864e5);let d=Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,1)/864e5;while(d<d1){svg.append(sv("line",{x1:X(d),x2:X(d),y1:0,y2:H},"stroke:var(--axis)"));
+ {const span=d1-d0,stepD=span>150?0:span>50?7:1;let t=new Date(d0*864e5);let d=Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,1)/864e5;
+  while(d<d1){svg.append(sv("line",{x1:X(d),x2:X(d),y1:0,y2:H},"stroke:var(--axis)"));
    if(X(S0)-X(d)>115||X(d)>X(S0))[16,H-8].forEach(yy=>{const tx=sv("text",{x:X(d)+4,y:yy});tx.textContent="1 "+MG[new Date(d*864e5).getUTCMonth()];svg.append(tx)});
    const n=new Date(d*864e5);d=Date.UTC(n.getUTCFullYear(),n.getUTCMonth()+1,1)/864e5}
-  if(stepD)for(let d=Math.ceil(d0/7)*7+4;d<d1;d+=7){if(new Date(d*864e5).getUTCDate()<4)continue;svg.append(sv("line",{x1:X(d),x2:X(d),y1:AXH,y2:H-AXH},"stroke:var(--grid)"));
-   if(X(S0)-X(d)<100&&X(d)<=X(S0))continue; // keep room for the snapshot label
+  if(stepD)for(let d=Math.ceil(d0/7)*7+4;d<d1;d+=7){const dm=new Date(d*864e5).getUTCDate();if(dm<4)continue;svg.append(sv("line",{x1:X(d),x2:X(d),y1:AXH,y2:H-AXH},"stroke:var(--grid)"));
+   if(X(S0)-X(d)<100&&X(d)<=X(S0)||dm>26)continue; // no week label right before a month label
    const tx=sv("text",{x:X(d)+3,y:16},"opacity:.7");tx.textContent=new Date(d*864e5).getUTCDate();svg.append(tx)}
   svg.append(sv("line",{x1:X(S0),x2:X(S0),y1:0,y2:H},"stroke:var(--s1);stroke-dasharray:3 3"));const ts=sv("text",{x:X(S0)-4,y:16,"text-anchor":"end"},"fill:var(--s1)");ts.textContent=__("snapshot {d}|axis",{d:dd(S0)});svg.append(ts)}
- // nodes
+ // nodes and links
  const mxR=Math.max(1,...shown.flatMap(g=>g.m.map(v=>v.reach)));const rad=v=>3+13*Math.sqrt(v.reach/mxR);
- const pos=new Map();const firstOf=new Map(); // hook -> [{lane,v}]
- // clicking a lane (not a dot) expands and collapses the body — same as clicking the body on the left
- const gHit=sv("g");lanes.forEach(L=>{const r=sv("rect",{x:0,y:L.y,width:W,height:L.h,class:"lanehit"});const t=sv("title");t.textContent=L.open?__("Collapse"):__("Expand: hooks by block");r.append(t);
-  r.onclick=()=>{if(!ms._moved)toggle(L.g.id)};gHit.append(r)});
+ const pos=new Map(),firstOf=new Map(); // hook -> first video on each body (bodies mode: dashed hook moves)
+ const gHit=sv("g");lanes.forEach(L=>{const r=sv("rect",{x:0,y:L.y,width:W,height:L.h,class:"lanehit"});const t=sv("title");t.textContent=L.open?__("Collapse"):__("Expand: blocks and rows");r.append(t);
+  r.onclick=()=>{if(!xs._moved)toggle(L.g.id)};gHit.append(r)});
  const gLinks=sv("g"),gLife=sv("g"),gNodes=sv("g");svg.append(gHit,gLife,gLinks,gNodes);gLife.style.pointerEvents=gLinks.style.pointerEvents="none";
- lanes.forEach(L=>{const root0=L.g.m[0];const mid=L.y+HEAD/2;
-  // collapsed body and the header of an expanded one: all videos in one row
-  if(!L.open){L.g.m.forEach(v=>pos.set(v.i,[X(v.s),mid]));
-   if(L.g.n>1)gLinks.append(sv("line",{x1:X(L.g.first),x2:X(L.g.last),y1:mid,y2:mid},"stroke:var(--axis);stroke-width:1.2"));
-   L.hooks.forEach(h=>{if(h==="none")return;const m=L.g.m.filter(v=>v.hook===h);if(!firstOf.has(h))firstOf.set(h,[]);firstOf.get(h).push(m[0])});return}
-  L.rows.forEach(({h,y:yy})=>{const m=L.g.m.filter(v=>(v.hook==null?"none":v.hook)===h);
-   m.forEach(v=>pos.set(v.i,[X(v.s),yy]));
-   if(h!=="none"){if(!firstOf.has(h))firstOf.set(h,[]);firstOf.get(h).push(m[0])}
-   if(m.length>1)gLinks.append(sv("line",{x1:X(m[0].s),x2:X(m[m.length-1].s),y1:yy,y2:yy},"stroke:var(--axis);stroke-width:1.2"))});
-  L.rows.forEach(({h,y:yy})=>{const m=L.g.m.filter(v=>(v.hook==null?"none":v.hook)===h);
-   if(m[0]!==root0&&!m.includes(root0)){const [x0,y0]=pos.get(root0.i),xf=X(m[0].s);const xm=Math.min(x0+10,xf);
-    gLinks.append(sv("path",{d:`M${x0},${y0} C${xm},${y0} ${x0},${yy} ${Math.max(xm,x0+(xf-x0)*.5)},${yy} L${xf},${yy}`,fill:"none"},"stroke:var(--axis);stroke-width:1.2"))}})});
- // hook moved between bodies
- firstOf.forEach((arr,h)=>{if(arr.length<2)return;arr.sort((a,b)=>a.s-b.s||a.i-b.i);for(let i=1;i<arr.length;i++){const [x0,y0]=pos.get(arr[i-1].i),[x1,y1]=pos.get(arr[i].i);const mx=(x0+x1)/2;
-   const p=sv("path",{d:`M${x0},${y0} C${mx},${y0} ${mx},${y1} ${x1},${y1}`,fill:"none","data-h":h},"stroke:var(--s3);stroke-width:1.4;stroke-dasharray:5 4;opacity:.75");gLinks.append(p)}});
- const all=shown.flatMap(g=>g.m).sort((a,b)=>b.reach-a.reach);
- all.forEach(v=>{const [x,yy]=pos.get(v.i);
-  gLife.append(sv("line",{x1:x,x2:X(v.e+1),y1:yy,y2:yy,"data-h":v.hook==null?"":v.hook},`stroke:${KCOL[v.k]};stroke-width:2;opacity:.28`));
-  const c=sv("circle",{cx:x,cy:yy,r:rad(v),class:"node"+(ms.sel===v.i?" sel":""),"data-h":v.hook==null?"":v.hook},`fill:${KCOL[v.k]};fill-opacity:.9`);
-  c.onmousemove=e=>{showTip(e,`${v.hook==null?__("no hook"):lb(HL[v.hook])} + ${lb(BL[v.body])} · ${KSHORT[v.k]}`,[[__("first shown"),dd(v.s)],[__("live"),v.alive?__("{n} d, running",{n:v.life}):__("{n} d",{n:v.life})],[__("language"),v.lang||"?"],[__("ads"),v.ads],[__("EU reach"),fmt(v.reach)]]);
-   if(v.hook!=null&&ms.hl!==v.hook){ms.hl=v.hook;gNodes.querySelectorAll(".node").forEach(n=>n.classList.toggle("dim",n.dataset.h!==String(v.hook)))}};
-  c.onmouseleave=()=>{hideTip();ms.hl=null;gNodes.querySelectorAll(".dim").forEach(n=>n.classList.remove("dim"))};
-  c.onclick=e=>{e.stopPropagation();ms.sel=v.i;gNodes.querySelectorAll(".sel").forEach(n=>n.classList.remove("sel"));c.classList.add("sel");detail(v)};
+ const ln=(a,b,yy)=>gLinks.append(sv("line",{x1:a,x2:b,y1:yy,y2:yy},"stroke:var(--axis);stroke-width:1.2"));
+ lanes.forEach(L=>{const root0=L.g.m[0],mid=L.y+HEAD/2;
+  if(!L.open){L.g.m.forEach(v=>pos.set(v.i,[X(v.s),mid]));if(L.g.n>1)ln(X(L.g.first),X(L.g.last),mid);
+   if(isB)L.keys.forEach(h=>{if(h==="none")return;const m=L.g.m.filter(v=>v.hook===h);if(!firstOf.has(h))firstOf.set(h,[]);firstOf.get(h).push(m[0])});return}
+  L.rows.forEach(R=>{R.m.forEach(v=>pos.set(v.i,[X(v.s),R.y]));if(isB&&R.r!=="none"){if(!firstOf.has(R.r))firstOf.set(R.r,[]);firstOf.get(R.r).push(R.m[0])}
+   if(R.m.length>1)ln(X(R.m[0].s),X(R.m[R.m.length-1].s),R.y)});
+  L.rows.forEach(R=>{if(R.m.includes(root0))return;const [x0,y0]=pos.get(root0.i),xf=X(R.m[0].s),xm=Math.min(x0+10,xf);
+   gLinks.append(sv("path",{d:`M${x0},${y0} C${xm},${y0} ${x0},${R.y} ${Math.max(xm,x0+(xf-x0)*.5)},${R.y} L${xf},${R.y}`,fill:"none"},"stroke:var(--axis);stroke-width:1.2"))})});
+ firstOf.forEach(arr=>{if(arr.length<2)return;arr.sort((a,b)=>a.s-b.s||a.i-b.i);for(let i=1;i<arr.length;i++){const [x0,y0]=pos.get(arr[i-1].i),[x1,y1]=pos.get(arr[i].i),mx=(x0+x1)/2;
+  gLinks.append(sv("path",{d:`M${x0},${y0} C${mx},${y0} ${mx},${y1} ${x1},${y1}`,fill:"none"},"stroke:var(--s3);stroke-width:1.4;stroke-dasharray:5 4;opacity:.75"))}});
+ const fdim=v=>F&&F.key===O&&String(v[O])!==fid;
+ shown.flatMap(g=>g.m).sort((a,b)=>b.reach-a.reach).forEach(v=>{const [x,yy]=pos.get(v.i),hv=v[O]==null?"":String(v[O]);
+  gLife.append(sv("line",{x1:x,x2:X(v.e+1),y1:yy,y2:yy},`stroke:${KCOL[v.k]};stroke-width:2;opacity:${fdim(v)?.1:.28}`));
+  const c=sv("circle",{cx:x,cy:yy,r:rad(v),class:"node"+(xs.sel===v.i?" sel":"")+(fdim(v)?" fdim":""),"data-h":hv},`fill:${KCOL[v.k]};fill-opacity:.9`);
+  c.onmousemove=e=>{showTip(e,`${v.hook==null?__("no hook"):lb(HL[v.hook])} + ${lb(BL[v.body])} · ${KSHORT[v.k]}`,[[__("first shown"),dd(v.s)],[__("live"),v.alive?__("{n} d, running",{n:v.life}):__("{n} d",{n:v.life})],[__("language"),v.lang||"?"],[__("ads"),v.ads],[__("EU reach"),fmt(v.reach)],[__("pace|tip"),__("{n} per day",{n:fr(v.reach/v.life)})]]);
+   if(hv&&xs.hl!==hv){xs.hl=hv;gNodes.querySelectorAll(".node").forEach(n=>n.classList.toggle("dim",n.dataset.h!==hv))}};
+  c.onmouseleave=()=>{hideTip();xs.hl=null;gNodes.querySelectorAll(".dim").forEach(n=>n.classList.remove("dim"))};
+  c.onclick=e=>{e.stopPropagation();xs.sel=v.i;gNodes.querySelectorAll(".sel").forEach(n=>n.classList.remove("sel"));c.classList.add("sel");detail(v)};
   gNodes.append(c)});
- // drag to scroll
- let drag=null;scroll.onmousedown=e=>{if(e.target.classList.contains("node"))return;ms._moved=false;drag=[e.clientX,scroll.scrollLeft];scroll.classList.add("drag")};
- scroll.onmousemove=e=>{if(drag){if(Math.abs(e.clientX-drag[0])>4)ms._moved=true;scroll.scrollLeft=drag[1]-(e.clientX-drag[0])}};
+ let drag=null;scroll.onmousedown=e=>{if(e.target.classList.contains("node"))return;xs._moved=false;drag=[e.clientX,scroll.scrollLeft];scroll.classList.add("drag")};
+ scroll.onmousemove=e=>{if(drag){if(Math.abs(e.clientX-drag[0])>4)xs._moved=true;scroll.scrollLeft=drag[1]-(e.clientX-drag[0])}};
  scroll.onmouseup=scroll.onmouseleave=()=>{drag=null;scroll.classList.remove("drag")};
- scroll.scrollLeft=keepScroll!=null&&ms._z===ms.zoom?keepScroll:scroll.scrollWidth;ms._z=ms.zoom;
- if(ms._scrollTo){ms._scrollTo=false;const f=root.querySelectorAll(".lab")[lanes.findIndex(L=>L.g.id===ms.focus)];if(f)f.scrollIntoView({block:"center"})}}
-
-// ================= Scale
-const ss={unit:"body",sort:"tempo",dir:-1,minlife:3};
-function spark(g,d0){const W=200,H=24,X=n=>4+(Math.max(n,d0)-d0)/(S0+1-d0)*(W-8);const s=sv("svg",{width:W,height:H});
- if(d0<W0)s.append(sv("rect",{x:0,y:0,width:X(W0),height:H},"fill:var(--pre)"));
- s.append(sv("line",{x1:X(g.first),x2:X(g.end),y1:H/2,y2:H/2},`stroke:${g.alive?"var(--text-secondary)":"var(--axis)"};stroke-width:${g.alive?2:1.5}`));
- g.m.forEach(v=>s.append(sv("circle",{cx:X(v.s),cy:H/2,r:3.2},`fill:${KCOL[v.k]};stroke:var(--surface-1);stroke-width:.8`)));return s}
-function drawScale(){const root=$("p-scale");const vs=filtered();const isB=ss.unit==="body";
- let G=mk(vs,ss.unit).filter(g=>g.life>=ss.minlife);
- const S={label:g=>-lnum(g.label),tempo:g=>g.tempo,reach:g=>g.reach,ads:g=>g.ads,us:g=>g.us,langs:g=>g.langs,other:g=>g.other,n:g=>g.n,life:g=>g.life,last:g=>g.last,status:g=>-g.status};
- G.sort((a,b)=>(S[ss.sort](a)-S[ss.sort](b))*ss.dir||b.reach-a.reach);
- const now=G.filter(g=>g.status===0),hold=G.filter(g=>g.status===1),sum=a=>a.reduce((x,g)=>x+g.reach,0),tot=sum(G)||1;
- const top5=G.slice().sort((a,b)=>b.reach-a.reach).slice(0,5);
- const segBtn=(opts,get,set)=>el("span",{class:"seg"},...opts.map(([v,t])=>{const b=el("button",{"aria-pressed":String(get()===v),text:t});b.onclick=()=>{set(v);drawScale()};return b}));
- const bar=el("div",{style:"display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:12px;margin-bottom:12px"},
-  el("span",{class:"muted"},__("View")+" ",segBtn([["body",__("Bodies")],["hook",__("Hooks")]],()=>ss.unit,v=>ss.unit=v)),
-  el("span",{class:"muted"},__("Live for at least")+" ",segBtn([1,3,7,14].map(n=>[n,__("{n} d",{n})]),()=>ss.minlife,v=>ss.minlife=v)),
-  el("span",{class:"muted",text:`${G.length} ${isB?_n(G.length,"body","bodies"):_n(G.length,"hook","hooks")}`}));
- const kp=(v,l)=>el("div",{class:"kpi"},el("div",{class:"v",text:v}),el("div",{class:"l",text:l}));
- const kpis=el("div",{class:"kpis"},kp(String(now.length),__("scaling now: live, with a new video in the last {n} d",{n:RECENT})),kp(String(hold.length),__("holding: live, no new videos")),
-  kp(Math.round(sum(top5)/tot*100)+"%",isB?__("of reach comes from the 5 largest bodies"):__("of reach comes from the 5 largest hooks")),kp(Math.round(sum(now)/tot*100)+"%",__("of reach is with those scaling now")));
- const d0=W0;const mxT=Math.max(1,...G.map(g=>g.tempo));
- const cols=[["",__("frame")],["label",isB?__("body"):__("hook")],["tempo",__("pace: EU reach per day"),"n"],["reach",__("EU reach"),"n"],["ads",__("ads|column"),"n"],...(D.us_col?[["us",__("in US, ads"),"n"]]:[]),["langs",__("languages"),"n"],["other",isB?__("hooks"):__("bodies"),"n"],["n",__("videos"),"n"],["life",__("lifetime, d"),"n"],["last",__("launches (from {d})",{d:dd(d0)})],["status",__("status")]];
- const hr=hdr(cols,ss,drawScale);
- const tb=el("tbody");G.slice(0,150).forEach(g=>{const tr=el("tr",{class:"go",title:isB?__("Show body on map"):""},
-   el("td",{},img(g.frame)),el("td",{},el("b",{text:lb(g.label)})),
-   el("td",{},el("div",{class:"tb"},el("i",{style:`width:${Math.max(2,g.tempo/mxT*120)}px`}),el("span",{text:fr(g.tempo)}))),
-   el("td",{class:"n",text:fr(g.reach)}),el("td",{class:"n",text:`${g.ads}`+(g.active?` (${g.active})`:"")}),D.us_col&&el("td",{class:"n",text:g.us?`${g.us} · ${Math.round(g.us/g.ads*100)}%`:"—"}),el("td",{class:"n",text:g.langs}),el("td",{class:"n",text:g.other}),el("td",{class:"n",text:g.n}),
-   el("td",{class:"n",text:g.life+(g.alive?"+":"")}),el("td",{},spark(g,d0)),el("td",{},badge(g.status)));
-  tr.onclick=()=>{if(isB){ms.focus=g.id;ms.open.add(g.id);ms._scrollTo=true;go("map")}else{const b=g.m.slice().sort((a,b)=>b.reach-a.reach)[0];ms.focus=b.body;ms.open.add(b.body);ms._scrollTo=true;ms.sel=b.i;go("map");detail(b)}};tb.append(tr)});
- root.replaceChildren(bar,kpis,el("div",{class:"card",style:"padding:0 0 4px;overflow:visible"},el("table",{},el("thead",{},hr),tb)),
-  el("ul",{class:"notes"},
-   el("li",{},el("b",{text:__("Pace")+" — "}),__("EU reach of all videos of {u} divided by the days from first shown to the last day live. Compares old and fresh ones on equal terms. It is the lifetime average, not the current rate: reach in Ad Library is only a total as of the snapshot date.",{u:isB?__("the body|whose videos"):__("the hook|whose videos")})),
-   el("li",{},el("b",{text:__("Signs of a bet")+" — "}),__("many ads on the same material, translations into other languages, new hooks, a long lifetime. This is how the advertiser shows what they believe in.")),
-   el("li",{},el("b",{text:__("Ads|scale note")+" — "}),__(`total, active ones in brackets. "+" after lifetime means still live.`)),
-   D.us_col&&el("li",{},el("b",{text:__("In US")+" — "}),__("how many ads ran in the US and their share of all ads. Meta does not publish US reach: this is a number of ads, not volume. Campaigns that run only in the US are not visible in the library.")),
-   el("li",{},el("b",{text:__("Launches")+" — "}),__("a dot is a new video (color is type), the line is the period live. The gray zone is before the collection window.")),
-   el("li",{},el("b",{text:__("Sorting")+" — "}),__("click a column header; click again to reverse (↓ descending, ↑ ascending).")),
-   el("li",{},el("b",{text:__("Row click")+" — "}),isB?__("opens the body on the map."):__("opens the hook's best video on the map.")),
-   el("li",{},el("b",{text:__("Limitation")+" — "}),__("reach covers the EU only; videos stopped before {d} are not in the sample.",{d:dd(W0)}))))}
+ if(keepScroll!=null)scroll.scrollLeft=keepScroll}
 
 // ================= What's growing (mockup: daily reach build-up is modeled)
-const gr={days:30,sort:"d7",dir:-1,act:false};
+const gr={days:30,sort:"d7",dir:-1,act:false,rel:false};
 const rnd=(i,k)=>{const x=Math.sin(i*12.9898+k*78.233)*43758.5453;return x-Math.floor(x)};
 // Launch date, stop date and total reach are real. The curve shape is an assumption: fast build-up, then a plateau.
 function curve(v){const n=v.e-v.s+1,tau=3+rnd(v.i,1)*12,lag=Math.floor(rnd(v.i,2)*3),f=t=>t<=lag?0:1-Math.exp(-(t-lag)/tau),fn=f(n)||1,a=[];
  for(let t=0;t<=S0-v.s;t++)a.push(v.reach*Math.min(1,f(Math.min(t+1,n))/fn));return a}
-function growChart(vs){const top=vs.slice().sort((a,b)=>b.reach-a.reach).slice(0,12);if(!top.length)return el("p",{class:"muted",text:__("No videos in this period.")});
- const W=Math.max(720,Math.min(1280,(document.documentElement.clientWidth||1200)-64)),H=300,L=52,R=70,T=10,B=26,mx=Math.max(1,...top.map(v=>v.reach)),X=t=>L+t/gr.days*(W-L-R),Y=r=>T+(H-T-B)*(1-r/mx);
+function growChart(vs){
+ // d7 (test builds): each curve divided by the video's own reach after 7 days, so one early giant does not flatten the rest
+ const rel=gr.rel,val=(v,r)=>rel?r/v.c[6]*100:r;
+ const top=vs.filter(v=>!rel||(v.c.length>7&&v.c[6]>0)).sort((a,b)=>b.reach-a.reach).slice(0,12);
+ if(!top.length)return el("p",{class:"muted",text:rel?__("No videos older than 7 days in this period."):__("No videos in this period.")});
+ const W=Math.max(720,Math.min(1280,(document.documentElement.clientWidth||1200)-64)),H=300,L=52,R=rel?100:70,T=10,B=26,mx=Math.max(rel?110:1,...top.map(v=>val(v,v.reach))),X=t=>L+t/gr.days*(W-L-R),Y=r=>T+(H-T-B)*(1-r/mx);
  const svg=sv("svg",{width:W,height:H,style:"display:block;max-width:100%"});
- [0,.25,.5,.75,1].forEach(t=>{const y=Y(mx*t);svg.append(sv("line",{x1:L,x2:W-R,y1:y,y2:y,stroke:"var(--grid)"}));const tx=sv("text",{x:L-6,y:y+4,"text-anchor":"end","font-size":11});tx.textContent=fr(mx*t);svg.append(tx)});
+ const stp=mx>600?200:mx>300?100:50;(rel?Array.from({length:Math.floor(mx/stp)+1},(_,i)=>i*stp/mx):[0,.25,.5,.75,1]).forEach(t=>{const y=Y(mx*t);svg.append(sv("line",{x1:L,x2:W-R,y1:y,y2:y,stroke:"var(--grid)"}));const tx=sv("text",{x:L-6,y:y+4,"text-anchor":"end","font-size":11});tx.textContent=rel?Math.round(mx*t)+"%":fr(mx*t);svg.append(tx)});
  for(let t=0;t<=gr.days;t+=gr.days>14?5:1){const tx=sv("text",{x:X(t),y:H-8,"text-anchor":"middle","font-size":11});tx.textContent=t?__("{n} d",{n:t}):__("launch");svg.append(tx)}
- top.forEach(v=>{const c=v.c,pts=c.map((r,t)=>`${X(t).toFixed(1)},${Y(r).toFixed(1)}`).join(" ");
+ if(rel){svg.append(sv("line",{x1:L,x2:W-R,y1:Y(100),y2:Y(100),stroke:"var(--text-secondary)","stroke-width":1.2}));svg.append(sv("line",{x1:X(7),x2:X(7),y1:T,y2:H-B,stroke:"var(--text-secondary)","stroke-dasharray":"3 3"}));
+  const tx=sv("text",{x:X(7)+4,y:T+12,"font-size":11});tx.textContent="d7 = 100%";svg.append(tx)}
+ // c[t] is the total after day t+1, so it is drawn at t+1
+ top.forEach(v=>{const c=v.c,pts=c.map((r,t)=>`${X(t+1).toFixed(1)},${Y(val(v,r)).toFixed(1)}`).join(" ");
   const pl_=sv("polyline",{points:`${X(0)},${Y(0)} `+pts,fill:"none",stroke:KCOL[v.k],"stroke-width":v.alive?2.2:1.4,"stroke-dasharray":v.alive?"":"4 3","stroke-linejoin":"round",opacity:.9});
   const hit=sv("polyline",{points:pts,fill:"none",stroke:"transparent","stroke-width":10,style:"cursor:pointer"});
-  hit.onmousemove=e=>showTip(e,`${lb(BL[v.body])}${v.hook!=null?" · "+lb(HL[v.hook]):""} · ${kn(v)}`,[[__("launch"),dd(v.s)],[__("reach"),fmt(v.reach)],[__("last 7 d (model)"),fmt(v.d7)],[__("status"),v.alive?__("live"):__("stopped")]]);
+  const k7=rel?"×"+dec((val(v,v.reach)/100).toFixed(1)):null;
+  hit.onmousemove=e=>showTip(e,`${lb(BL[v.body])}${v.hook!=null?" · "+lb(HL[v.hook]):""} · ${kn(v)}`,[[__("launch"),dd(v.s)],[__("reach"),fmt(v.reach)],...(rel?[[__("reach on day 7"),fmt(c[6])],[__("growth after d7"),k7]]:[]),[__("last 7 d (model)"),fmt(v.d7)],[__("status"),v.alive?__("live"):__("stopped")]]);
   hit.onmouseleave=hideTip;hit.onclick=()=>toMap(v);
-  const tx=sv("text",{x:X(c.length-1)+5,y:Y(v.reach)+4,"font-size":11});tx.textContent=lb(BL[v.body]);svg.append(pl_,hit,tx)});
+  const tx=sv("text",{x:X(c.length)+5,y:Y(val(v,v.reach))+4,"font-size":11});tx.textContent=(rel?k7+" ":"")+lb(BL[v.body]);svg.append(pl_,hit,tx);v._tx=tx});
+ // relative mode: curves end close together, so a label that would overlap one above it is dropped (the tooltip has it)
+ if(rel){const kept=[];top.slice().sort((a,b)=>val(b,b.reach)-val(a,a.reach)).forEach(v=>{const x=+v._tx.getAttribute("x"),y=+v._tx.getAttribute("y");
+  if(kept.some(([x2,y2])=>Math.abs(y-y2)<12&&Math.abs(x-x2)<110))v._tx.remove();else kept.push([x,y])})}
  return svg}
-function toMap(v){ms.focus=v.body;ms.open.add(v.body);ms._scrollTo=true;ms.sel=v.i;go("map");detail(v)}
+function toMap(v){xs.unit="body";xs.find={key:"body",id:String(v.body)};xs.sel=v.i;go("map");detail(v)}
 function drawGrow(){const root=$("p-grow");
  const vs=V.filter(v=>S0-v.s<gr.days&&(!gr.act||v.alive)&&(!st.lang.size||st.lang.has(v.lang||"?"))&&(!st.kind.size||st.kind.has(v.kind))&&usOk(v));
  vs.forEach(v=>{v.c=curve(v);const n=v.c.length;v.d7=v.reach-(n>7?v.c[n-8]:0);v.tempo=v.reach/Math.max(1,v.life)});
@@ -392,6 +429,7 @@ function drawGrow(){const root=$("p-grow");
  const bar=el("div",{style:"display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:12px;margin-bottom:12px"},
   el("span",{class:"muted"},__("Launched in the last")+" ",seg([7,14,30].map(n=>[n,__("{n} d",{n})]),()=>gr.days,x=>gr.days=x)),
   el("span",{class:"muted"},seg([[false,__("all")],[true,__("live only")]],()=>gr.act,x=>gr.act=x)),
+  el("span",{class:"muted"},__("Chart scale")+" ",seg([[false,__("absolute reach")],[true,__("relative to d7")]],()=>gr.rel,x=>gr.rel=x)),
   el("span",{class:"muted",text:`${vs.length} ${_n(vs.length,"video","videos")}`}));
  const kp=(v,l)=>el("div",{class:"kpi"},el("div",{class:"v",text:v}),el("div",{class:"l",text:l}));
  const n10=vs.filter(v=>v.reach>=1e4).length,live=vs.filter(v=>v.alive).length;
@@ -421,7 +459,7 @@ function drawGrow(){const root=$("p-grow");
   el("div",{class:"model"},el("b",{text:__("This is a mockup.")+" "}),__(`Real here: launch date, total reach, status and the "New by day" block. Modeled: how reach built up by day and the 7-day gain — Meta gives only the total as of the collection date. Daily collection has been running since 7 December; once a week of data accumulates, the curves and the gain will be real and the view will stay the same.`)),
   bar,kpis,dayBlock,
   el("div",{class:"card",style:"padding:12px 14px;margin:0 0 12px"},el("b",{text:__("How the 12 largest new videos build reach")}),
-   el("p",{class:"muted",style:"margin:2px 0 8px;font-size:12px",text:__("Horizontal: days since launch; vertical: cumulative reach. Color is creative type, the label is the body. Solid line: live; dashed: stopped. The curve shape is a model.")}),growChart(vs)),
+   el("p",{class:"muted",style:"margin:2px 0 8px;font-size:12px",text:gr.rel?__("Horizontal: days since launch; vertical: reach relative to the same video's reach on day 7 (d7 = 100%): it shows who keeps growing after the first week and who has stalled. Videos younger than 8 days are hidden in this mode ({n}). Color is creative type, the label is growth after d7 and the body. The curve shape is a model.",{n:vs.filter(v=>v.c.length<=7).length}):__("Horizontal: days since launch; vertical: cumulative reach. Color is creative type, the label is the body. Solid line: live; dashed: stopped. The curve shape is a model.")}),growChart(vs)),
   el("div",{class:"card",style:"padding:0 0 4px;overflow:visible"},el("table",{},el("thead",{},hdr(cols,gr,drawGrow)),tb)),
   el("ul",{class:"notes"},
    el("li",{},el("b",{text:__("Last 7 d")+" — "}),__("how much reach the video added over the last week. It shows what is growing now, not what grew some time ago. A model for now.")),
@@ -447,7 +485,7 @@ function audBlock(){const A=D.aud;if(!A)return null;
  G.sort((a,b)=>(S[as.sort](a)-S[as.sort](b))*as.dir);
  const cell=(x,x0,col)=>{const d=Math.round((x-x0)*100);return el("td",{},el("div",{class:"tb",style:"min-width:150px"},el("i",{style:`width:${Math.max(1,x*160)}px;background:${col}`}),el("span",{},p(x),Math.abs(d)>=3?el("span",{class:"dlt",style:`color:${d>0?"var(--good)":"var(--text-secondary)"}`,text:__("{n} pp",{n:(d>0?"+":"−")+Math.abs(d)})}):null)))};
  const tb=el("tbody");G.forEach(g=>{const tr=el("tr",{class:"go",title:__("Show body on map")},el("td",{},img(g.frame)),el("td",{},el("b",{text:lb(g.label)})),el("td",{class:"n",text:fr(g.reach)}),cell(g.fs,fs0,"var(--s5)"),cell(g.os,os0,"var(--s3)"));
-  tr.onclick=()=>{ms.focus=g.id;ms.open.add(g.id);ms._scrollTo=true;go("map")};tb.append(tr)});
+  tr.onclick=()=>{xs.unit="body";setFind({key:"body",id:String(g.id)})};tb.append(tr)});
  return el("div",{},
   el("div",{class:"kpis"},...[[p(male),__("of reach is men")],[p(young),__("of reach is aged 18–34")],[p(A.demo["25-34"][0]/tot),__("core: men 25–34")],[p(cs.slice(0,5).reduce((a,x)=>a+x[1],0)/ct),__("of reach comes from 5 countries:")+" "+cs.slice(0,5).map(x=>nm(x[0])).join(", ")]].map(([v,l])=>el("div",{class:"kpi"},el("div",{class:"v",text:v}),el("div",{class:"l",text:l})))),
   el("div",{class:"two"},
@@ -532,14 +570,14 @@ function go(t){st.tab=t;history.replaceState(null,"","#"+t);draw()}
 function fitTop(){const T=document.querySelector(".top"),g=$("geo-f"),h=g.hidden;T.classList.remove("rows2");if(HASRC)g.hidden=false;
  const over=T.scrollWidth>T.clientWidth+1;g.hidden=h;T.classList.toggle("rows2",over);document.documentElement.style.setProperty("--top",T.offsetHeight-1+"px")}
 function draw(){hideTip();document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===st.tab)));
- const t=st.tab,work=t==="map"||t==="scale";$("p-overview").hidden=t!=="overview";$("p-geo").hidden=t!=="geo";$("p-cmp").hidden=t!=="cmp";$("p-grow").hidden=t!=="grow";$("p-work").hidden=!work&&t!=="grow";document.querySelectorAll(".fg.ms").forEach(e=>e.hidden=t==="grow");document.querySelectorAll(".fb").forEach(b=>b.hidden=![...b.querySelectorAll(".fg")].some(e=>!e.hidden&&e.style.display!=="none"));$("geo-f").hidden=!HASRC||t==="overview"||t==="geo"||t==="cmp";fitTop();
+ const t=st.tab,work=t==="map";$("p-overview").hidden=t!=="overview";$("p-geo").hidden=t!=="geo";$("p-cmp").hidden=t!=="cmp";$("p-grow").hidden=t!=="grow";$("p-work").hidden=!work&&t!=="grow";document.querySelectorAll(".fg.ms").forEach(e=>e.hidden=t==="grow");document.querySelectorAll(".fb").forEach(b=>b.hidden=![...b.querySelectorAll(".fg")].some(e=>!e.hidden&&e.style.display!=="none"));$("geo-f").hidden=!HASRC||t==="overview"||t==="geo"||t==="cmp";fitTop();
  if(!work)$("det").style.display="none";
  if(t==="overview"){const f=$("p-overview").firstElementChild;if(!f.src)f.src=f.dataset.src+(f.dataset.src.includes("?")?"&":"?")+"lang="+LANG;return}
  if(t==="geo"){drawGeo();return}
  if(t==="cmp"){drawCmp();return}
- $("p-map").hidden=t!=="map";$("p-scale").hidden=t!=="scale";
+ $("p-map").hidden=t!=="map";
  if(t==="grow"){$("det").style.display="none";drawGrow();return}
- t==="map"?drawMap():drawScale()}
+ drawMap()}
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>go(b.dataset.tab));
 // countries to count reach in: all EU, groups, single countries
 const HASRC=V.some(v=>v.rc);
@@ -616,7 +654,7 @@ function drawCmp(){const root=$("p-cmp");const pc=(a,b)=>b?Math.round(a/b*100)+"
  const f=SV[cs.sort]||SV.new;R.sort((p,q)=>{const a=f(p),b=f(q);return (typeof a==="string"?a.localeCompare(b):a-b)*cs.dir});
  const hr=hdr(cols,cs,rd);[...hr.children].forEach((th,i)=>{const k=cols[i][0];if(tips[k])th.title=tips[k]+". "+__("Click to sort");if(k.startsWith("k"))th.prepend(el("span",{class:"dot",style:`background:${KCOL[+k.slice(1)]}`}))});
  const tb=el("tbody");R.forEach(r=>{const{b,x}=r,cur=b.file===HERE,on=cs.sel.has(b.file);const td=t=>el("td",{class:"n",text:t});
-  const open=el("a",{href:b.file+LQ+"#scale",text:cur?__("this one"):__("open ↗"),title:__("Open the project dashboard")});open.onclick=e=>e.stopPropagation();
+  const open=el("a",{href:b.file+LQ+"#map",text:cur?__("this one"):__("open ↗"),title:__("Open the project dashboard")});open.onclick=e=>e.stopPropagation();
   const tr=el("tr",{class:"go",title:__("Show weekly dynamics; click again to remove"),style:(on?"background:var(--chip);box-shadow:inset 3px 0 0 var(--s1)":"")},
    el("td",{style:"white-space:nowrap"},el("input",{type:"checkbox",...(on?{checked:""}:{}),style:"margin:0 6px 0 0;pointer-events:none"}),el("b",{text:b.name})," · "+(PF[b.platform]||b.platform)),
    td(dec(x.adsw.toFixed(x.adsw<10?1:0))),td(fmt(x.new)+(r.short?"*":"")),...x.kc.map(n=>td(n||"—")),td(`${x.fresh} · ${pc(x.fresh,x.new)}`),td(x.reachNew?fr(x.reachNew):"—"),td(pc(x.liveNew,x.new)),
@@ -687,7 +725,8 @@ function drawCmp(){const root=$("p-cmp");const pc=(a,b)=>b?Math.round(a/b*100)+"
    el("li",{},el("b",{text:__("Weeks")+" — "}),__(`start on Monday. A pale bar is a partial week (start of the collection window or the snapshot week); gray fill is a week outside the project's collection window. In the first weeks of the window "New body" is overstated: we cannot see what ran before the window.`)),
    el("li",{},el("b",{text:__("Videos live")+" — "}),__("videos shown on at least one day of the week. EU reach of new is cumulative as of the snapshot date, so for recent weeks it is still growing.")),
    el("li",{},el("b",{text:__("Countries")+" — "}),__("the data includes only ads that were shown in the EU or UK; reach covers only those."))))}
-{const h=location.hash.slice(1);if(["overview","map","scale","grow"].includes(h)||(h==="geo"&&C)||(h==="cmp"&&!$("tab-cmp").hidden))st.tab=h}
+{const h0=location.hash.slice(1),h={scale:"map",mix:"map"}[h0]||h0; // old links to the scale tab open the map
+ if(["overview","map","grow"].includes(h)||(h==="geo"&&C)||(h==="cmp"&&!$("tab-cmp").hidden))st.tab=h}
 if(!C)$("tab-geo").hidden=true;
 let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{fitTop();if(st.tab==="map")drawMap()},150)});
 draw();
